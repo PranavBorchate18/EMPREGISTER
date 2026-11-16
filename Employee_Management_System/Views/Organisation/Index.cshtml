@@ -15,17 +15,22 @@
           rel="stylesheet" />
 
     <link rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+
+    <link rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 
     <style>
         body {
             min-height: 100vh;
-            background: linear-gradient(135deg, #eaf1ff, #f5f7fb);
+            background: #eef1f6;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: Arial, sans-serif;
+            font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+            color: #172536;
             padding: 20px;
+            -webkit-font-smoothing: antialiased;
         }
 
         .organisation-card {
@@ -33,43 +38,54 @@
             max-width: 440px;
             background: #fff;
             border-radius: 16px;
-            padding: 35px;
-            box-shadow: 0 12px 35px rgba(0,0,0,.10);
+            padding: 38px 36px;
+            box-shadow: 0 18px 50px rgba(17, 40, 61, .14), 0 2px 6px rgba(17, 40, 61, .06);
         }
 
         .organisation-icon {
-            width: 65px;
-            height: 65px;
-            border-radius: 15px;
-            background: #e8efff;
-            color: #2457c5;
+            width: 56px;
+            height: 56px;
+            border-radius: 14px;
+            background: #1d6fb8;
+            color: #fff;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 30px;
+            font-size: 26px;
             margin: 0 auto 18px;
+        }
+
+        .organisation-card h4 {
+            font-weight: 650;
+            letter-spacing: -.01em;
+        }
+
+        .form-label {
+            font-size: 13px;
+            color: #4a5b6e;
         }
 
         .form-control {
             height: 48px;
             border-radius: 8px;
+            border-color: #cfd7e2;
         }
 
         .btn-continue {
             height: 48px;
             border-radius: 8px;
             font-weight: 600;
-            background: #2457c5;
+            background: #1d6fb8;
             border: none;
         }
 
             .btn-continue:hover {
-                background: #19449f;
+                background: #165a98;
             }
 
         .form-control:focus {
-            border-color: #2457c5;
-            box-shadow: 0 0 0 .2rem rgba(36, 87, 197, .12);
+            border-color: #1d6fb8;
+            box-shadow: 0 0 0 .2rem rgba(29, 111, 184, .2);
         }
     </style>
 </head>

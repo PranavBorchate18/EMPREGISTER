@@ -41,6 +41,8 @@
           href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 
     <style>
+        @@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
         * {
             box-sizing: border-box;
         }
@@ -48,11 +50,13 @@
         body {
             margin: 0;
             min-height: 100vh;
-            font-family: Arial, Helvetica, sans-serif;
-            background: linear-gradient(135deg, #f8fbff 0%, #eef5ff 50%, #e5f0ff 100%);
+            font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+            background: #eef1f6;
+            color: #172536;
             display: flex;
             align-items: center;
             justify-content: center;
+            -webkit-font-smoothing: antialiased;
         }
 
         .login-page {
@@ -65,95 +69,136 @@
             padding: 30px 15px;
         }
 
+        /* Two-panel card: brand panel (left) + form (right) */
         .login-card {
             width: 100%;
-            max-width: 560px;
+            max-width: 900px;
+            display: grid;
+            grid-template-columns: 5fr 6fr;
             background: #fff;
-            border-radius: 12px;
+            border-radius: 16px;
             overflow: hidden;
-            box-shadow: 0 10px 35px rgba(0,0,0,.13);
+            box-shadow: 0 18px 50px rgba(17, 40, 61, .14), 0 2px 6px rgba(17, 40, 61, .06);
         }
 
         .login-header {
-            background: linear-gradient(135deg, #0d6efd, #1f78ff);
+            background: linear-gradient(165deg, #153552 0%, #0b1d2e 100%);
             color: #fff;
-            text-align: center;
-            padding: 35px 25px;
+            text-align: left;
+            padding: 44px 38px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 4px;
         }
 
         .login-icon {
-            font-size: 48px;
-            margin-bottom: 12px;
+            width: 56px;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            background: #1d6fb8;
+            border-radius: 14px;
+            margin-bottom: 22px;
         }
 
         .login-header h2 {
-            font-size: 29px;
-            font-weight: 700;
-            margin-bottom: 7px;
+            font-size: 26px;
+            line-height: 1.2;
+            font-weight: 650;
+            letter-spacing: -.015em;
+            margin-bottom: 10px;
         }
 
         .login-header p {
             margin: 0;
-            opacity: .9;
+            opacity: .8;
+            font-size: 14.5px;
         }
 
+            .login-header p.fw-semibold {
+                opacity: 1;
+                color: #bcdcf5;
+            }
+
         .login-body {
-            padding: 38px 40px;
+            padding: 44px 42px;
+            align-self: center;
         }
 
         .login-label {
-            font-size: 16px;
-            font-weight: 700;
-            margin-bottom: 9px;
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #4a5b6e;
+            margin-bottom: 7px;
         }
 
         .login-input-group {
-            height: 52px;
+            height: 48px;
         }
 
         .login-input-icon {
-            width: 55px;
+            width: 48px;
             justify-content: center;
-            font-size: 20px;
-            background: #f1f3f5;
+            font-size: 17px;
+            color: #6b7a8c;
+            background: #f3f5f9;
+            border-color: #cfd7e2;
         }
 
         .login-input {
-            font-size: 16px;
+            font-size: 15px;
+            border-color: #cfd7e2;
         }
 
+            .login-input:focus {
+                border-color: #1d6fb8;
+                box-shadow: 0 0 0 .2rem rgba(29, 111, 184, .2);
+            }
+
         .password-toggle {
-            width: 52px;
-            background: #f1f3f5;
-            border: 1px solid #dee2e6;
+            width: 48px;
+            background: #f3f5f9;
+            border: 1px solid #cfd7e2;
             border-left: 0;
-            color: #495057;
-            font-size: 19px;
+            color: #4a5b6e;
+            font-size: 17px;
         }
 
             .password-toggle:hover {
-                background: #e2e6ea;
+                background: #e6ebf2;
             }
 
         .btn-login {
-            height: 52px;
-            font-size: 17px;
+            height: 48px;
+            font-size: 15.5px;
             font-weight: 600;
-            margin-top: 10px;
+            margin-top: 6px;
+            background: #1d6fb8;
+            border-color: #1d6fb8;
+            border-radius: 8px;
         }
 
+            .btn-login:hover {
+                background: #165a98;
+                border-color: #165a98;
+            }
+
         .login-footer {
-            margin-top: 25px;
-            color: #6c757d;
-            font-size: 14px;
+            margin-top: 22px;
+            color: #6b7a8c;
+            font-size: 13px;
             text-align: center;
         }
 
         .error-modal-icon {
             width: 65px;
             height: 65px;
-            background: #fff0f0;
-            color: #dc3545;
+            background: #fbeeed;
+            color: #c8403a;
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -162,13 +207,40 @@
             margin: 0 auto 15px;
         }
 
-        @@media (max-width: 576px) {
-            .login-body {
-                padding: 28px 22px;
+        @@media (max-width: 767.98px) {
+            .login-card {
+                grid-template-columns: 1fr;
+                max-width: 460px;
+            }
+
+            .login-header {
+                flex-direction: row;
+                align-items: center;
+                flex-wrap: wrap;
+                padding: 22px 24px;
+                gap: 4px 14px;
+            }
+
+            .login-icon {
+                width: 44px;
+                height: 44px;
+                font-size: 22px;
+                margin: 0;
             }
 
             .login-header h2 {
-                font-size: 23px;
+                font-size: 18px;
+                margin: 0;
+                flex: 1 1 60%;
+            }
+
+            .login-header p {
+                flex-basis: 100%;
+                font-size: 13px;
+            }
+
+            .login-body {
+                padding: 26px 22px;
             }
         }
     </style>

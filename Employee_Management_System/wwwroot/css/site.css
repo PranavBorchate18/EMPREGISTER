@@ -1,4 +1,4 @@
-html {
+/*html {
     font-size: 14px;
 }
 
@@ -18,26 +18,26 @@ body {
     padding: 0;
     min-height: 100vh;
     background-color: #f5f7fb;
-}
+}*/
 
 /* ==========================================================
    FOCUS
 ========================================================== */
 
-.btn:focus,
+/*.btn:focus,
 .btn:active:focus,
 .btn-link.nav-link:focus,
 .form-control:focus,
 .form-check-input:focus {
     box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
-}
+}*/
 
 
 /* ==========================================================
    LEFT SIDEBAR
 ========================================================== */
 
-.sidebar {
+/*.sidebar {
     width: 260px;
     height: 100vh;
     position: fixed;
@@ -48,14 +48,14 @@ body {
     overflow-y: auto;
     z-index: 1050;
     transition: all 0.3s ease;
-}
+}*/
 
 
 /* ==========================================================
    PROJECT / LOGO
 ========================================================== */
 
-.sidebar-brand {
+/*.sidebar-brand {
     min-height: 90px;
     display: flex;
     align-items: center;
@@ -74,14 +74,14 @@ body {
     .sidebar-brand i {
         font-size: 28px;
         margin-right: 12px;
-    }
+    }*/
 
 
 /* ==========================================================
    SIDEBAR MENU
 ========================================================== */
 
-.sidebar-menu {
+/*.sidebar-menu {
     list-style: none;
     margin: 0;
     padding: 20px 10px;
@@ -112,22 +112,22 @@ body {
         .sidebar-menu .nav-link:hover {
             background-color: #0d6efd;
             color: #ffffff;
-        }
+        }*/
 
 
         /* Active Link */
 
-        .sidebar-menu .nav-link.active {
+        /*.sidebar-menu .nav-link.active {
             background-color: #0d6efd;
             color: white;
-        }
+        }*/
 
 
 /* ==========================================================
    SIDEBAR DROPDOWN BUTTON
 ========================================================== */
 
-.sidebar-dropdown-btn {
+/*.sidebar-dropdown-btn {
     border: none;
     background: transparent;
     text-align: left;
@@ -136,14 +136,14 @@ body {
 
     .sidebar-dropdown-btn::after {
         margin-left: auto;
-    }
+    }*/
 
 
 /* ==========================================================
    SIDEBAR SUB MENU
 ========================================================== */
 
-.sidebar-submenu {
+/*.sidebar-submenu {
     margin: 5px 0 5px 20px;
     padding: 5px;
     border-left: 1px solid rgba(255, 255, 255, 0.25);
@@ -160,14 +160,14 @@ body {
         .sidebar-submenu .dropdown-item:hover {
             background-color: #0d6efd;
             color: #ffffff;
-        }
+        }*/
 
 
 /* ==========================================================
    TOP BAR
 ========================================================== */
 
-.topbar {
+/*.topbar {
     height: 65px;
     position: fixed;
     top: 0;
@@ -194,26 +194,26 @@ body {
     .admin-area i {
         font-size: 26px;
         color: #0d6efd;
-    }
+    }*/
 
 
 /* ==========================================================
    MAIN WRAPPER
 ========================================================== */
 
-.main-wrapper {
+/*.main-wrapper {
     margin-left: 260px;
     padding-top: 65px;
     min-height: 100vh;
     transition: all 0.3s ease;
-}
+}*/
 
 
 /* ==========================================================
    PAGE CONTENT
 ========================================================== */
 
-.page-content {
+/*.page-content {
     padding: 25px;
     min-height: calc(100vh - 125px);
 }
@@ -221,14 +221,14 @@ body {
     .page-content .container,
     .page-content .container-fluid {
         max-width: 100%;
-    }
+    }*/
 
 
 /* ==========================================================
    FOOTER
 ========================================================== */
 
-.main-footer {
+/*.main-footer {
     margin-left: 260px;
     min-height: 55px;
     background-color: #ffffff;
@@ -238,14 +238,14 @@ body {
     padding: 10px 25px;
     color: #6c757d;
     transition: all 0.3s ease;
-}
+}*/
 
 
 /* ==========================================================
    MOBILE SIDEBAR BUTTON
 ========================================================== */
 
-.sidebar-toggle {
+/*.sidebar-toggle {
     display: none;
     position: fixed;
     top: 13px;
@@ -256,28 +256,28 @@ body {
     color: #ffffff;
     border-radius: 5px;
     padding: 7px 10px;
-}
+}*/
 
 
 /* ==========================================================
    SCROLLBAR
 ========================================================== */
 
-.sidebar::-webkit-scrollbar {
+/*.sidebar::-webkit-scrollbar {
     width: 5px;
 }
 
 .sidebar::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.35);
     border-radius: 10px;
-}
+}*/
 
 
 /* ==========================================================
    RESPONSIVE
 ========================================================== */
 
-@media (max-width: 991.98px) {
+/*@media (max-width: 991.98px) {
 
     .sidebar {
         left: -260px;
@@ -319,4 +319,4 @@ body {
     .admin-area span {
         display: none;
     }
-}
+}*/
