@@ -60,7 +60,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-    color: var(--ems-ink);
+    color: inherit;
     letter-spacing: -.01em;
     font-weight: 650;
 }
@@ -957,3 +957,24 @@ a {
         left: 0;
     }
 }
+
+
+/* Headings inside dark/coloured headers must stay white (fixes black titles) */
+.card-header.bg-primary, .card-header.bg-success, .card-header.bg-danger,
+.card-header.bg-info, .card-header.bg-warning, .card-header.bg-dark, .card-header.bg-secondary,
+.modal-header.bg-primary, .modal-header.bg-success, .modal-header.bg-danger,
+.modal-header.bg-info, .modal-header.bg-warning, .modal-header.bg-dark, .modal-header.bg-secondary,
+.text-white {
+    color: #fff !important;
+}
+
+    .card-header[class*="bg-"]:not(.bg-white):not(.bg-light) :is(h1, h2, h3, h4, h5, h6, i, span, small),
+    .modal-header[class*="bg-"]:not(.bg-white):not(.bg-light) :is(h1, h2, h3, h4, h5, h6, i, span, small),
+    .text-white :is(h1, h2, h3, h4, h5, h6, i, span, small) {
+        color: inherit !important;
+    }
+
+    .modal-header.bg-primary .btn-close, .modal-header.bg-success .btn-close,
+    .modal-header.bg-danger .btn-close, .modal-header.bg-dark .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%);
+    }
