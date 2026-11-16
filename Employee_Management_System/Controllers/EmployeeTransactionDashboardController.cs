@@ -5,6 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 
 namespace Employee_Management_System.Controllers
 {
@@ -17,6 +21,10 @@ namespace Employee_Management_System.Controllers
         {
             _context = context;
         }
+
+        // =========================================
+        // EMPLOYEE TRANSACTION DASHBOARD
+        // =========================================
 
         [HttpGet]
         public async Task<IActionResult> Index(
@@ -99,8 +107,7 @@ namespace Employee_Management_System.Controllers
 
                     Add(cmd, "@EmpCode", employeeCode.Value);
 
-                    using var rd =
-                        await cmd.ExecuteReaderAsync();
+                    using var rd = await cmd.ExecuteReaderAsync();
 
                     if (!await rd.ReadAsync())
                     {
@@ -136,33 +143,34 @@ namespace Employee_Management_System.Controllers
                 }
 
                 DateTime from = fromDate.Value.Date;
-
-                DateTime to =
-                    toDate.Value.Date.AddDays(1);
+                DateTime to = toDate.Value.Date.AddDays(1);
 
                 // =========================================
-                // 1. SALARY HISTORY
+                // 1. MONTH-WISE SALARY HISTORY
                 // =========================================
 
                 model.MonthlySalary = await Rows(
                     cn,
                     @"
                     SELECT
-                        @EmpCode [Employee Code],
+                        code AS [Employee Code],
+                        [year] AS [Year],
+                        [month] AS [Month],
 
-                        COUNT(*) [Total Months],
+                        DATENAME(
+                            MONTH,
+                            DATEFROMPARTS([year], [month], 1)
+                        ) AS [Month Name],
 
-                        ISNULL(SUM(basic), 0) [Basic],
-
-                        ISNULL(SUM(da), 0) [DA],
-
-                        ISNULL(SUM(hra), 0) [HRA],
+                        ISNULL(SUM(basic), 0) AS [Basic],
+                        ISNULL(SUM(da), 0) AS [DA],
+                        ISNULL(SUM(hra), 0) AS [HRA],
 
                         ISNULL(SUM(tot_allw), 0)
-                            [Total Allowance],
+                            AS [Total Allowance],
 
                         ISNULL(SUM(tot_dedu), 0)
-                            [Total Deduction],
+                            AS [Total Deduction],
 
                         ISNULL(
                             SUM(
@@ -170,7 +178,7 @@ namespace Employee_Management_System.Controllers
                                 + ISNULL(tot_allw, 0)
                                 - ISNULL(tot_dedu, 0)
                             ), 0
-                        ) [Net Salary]
+                        ) AS [Net Salary]
 
                     FROM dbo.paytrn
 
@@ -189,7 +197,16 @@ namespace Employee_Management_System.Controllers
                                 [month],
                                 1
                             )
-                        ) >= @FromDate",
+                        ) >= @FromDate
+
+                    GROUP BY
+                        code,
+                        [year],
+                        [month]
+
+                    ORDER BY
+                        [year],
+                        [month]",
 
                     employeeCode.Value,
                     from,
@@ -279,66 +296,49 @@ namespace Employee_Management_System.Controllers
                     @"
                     SELECT
                         SrNum [Serial No],
-
                         EmpCode [Employee Code],
-
                         Effect_Date [Effective Date],
 
                         CASE
                             WHEN Previous_Type IN (1, 2, 3, 4, 5)
                                 THEN 'Permanent'
-
                             WHEN Previous_Type = 6
                                 THEN 'Contract'
-
                             WHEN Previous_Type = 7
                                 THEN 'Temporary'
-
                             WHEN Previous_Type = 8
                                 THEN 'Retirement'
-
                             WHEN Previous_Type = 9
                                 THEN 'Suspend'
-
                             WHEN Previous_Type = 10
                                 THEN 'Resign'
-
                             ELSE 'Unknown'
                         END [Previous Type],
 
                         CASE
                             WHEN Change_Type IN (1, 2, 3, 4, 5)
                                 THEN 'Permanent'
-
                             WHEN Change_Type = 6
                                 THEN 'Contract'
-
                             WHEN Change_Type = 7
                                 THEN 'Temporary'
-
                             WHEN Change_Type = 8
                                 THEN 'Retirement'
-
                             WHEN Change_Type = 9
                                 THEN 'Suspend'
-
                             WHEN Change_Type = 10
                                 THEN 'Resign'
-
                             ELSE 'Unknown'
                         END [New Type],
 
                         [Operator],
-
                         Supervisor
 
                     FROM dbo.EmployeeTypeChange
 
                     WHERE
                         EmpCode = @EmpCode
-
                         AND Effect_Date >= @FromDate
-
                         AND Effect_Date < @ToDate
 
                     ORDER BY
@@ -357,14 +357,917 @@ namespace Employee_Management_System.Controllers
             }
             finally
             {
+                if (close && cn.State == ConnectionState.Open)
+                    await cn.CloseAsync();
+            }
+
+            return View(model);
+        }
+
+        // =========================================
+        // CONSOLIDATED SALARY SLIP PDF
+        // =========================================
+
+        [HttpGet]
+        public async Task<IActionResult> ConsolidatedSalarySlipPdf(
+            int employeeCode,
+            DateTime fromDate,
+            DateTime toDate)
+        {
+            if (!IsLoggedIn())
+                return RedirectToAction("Login", "Account");
+
+            if (employeeCode <= 0)
+                return BadRequest("Invalid Employee Code.");
+
+            if (fromDate.Date > toDate.Date)
+                return BadRequest(
+                    "From Date cannot be greater than To Date.");
+
+            var model = new ConsolidatedSalarySlipViewModel
+            {
+                EmployeeCode = employeeCode,
+                FromDate = fromDate.Date,
+                ToDate = toDate.Date
+            };
+
+            DbConnection cn =
+                _context.Database.GetDbConnection();
+
+            bool close = cn.State != ConnectionState.Open;
+
+            try
+            {
+                if (close)
+                    await cn.OpenAsync();
+
+                // =====================================
+                // 1. EMPLOYEE INFORMATION
+                // =====================================
+
+                using (var cmd = cn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+SELECT TOP 1
+    p.code AS EmployeeCode,
+    ISNULL(p.name,'') AS EmployeeName,
+    p.join_date AS JoiningDate,
+    p.Retire_Date AS RetirementDate,
+    p.birth_date AS BirthDate,
+    ISNULL(p.pf_no,'') AS PFNumber,
+    ISNULL(p.uan_no,'') AS UANNumber,
+    ISNULL(p.Pan_No,'') AS PANNumber,
+
+    ISNULL(
+        CONVERT(NVARCHAR(50),p.Aadhar_No),''
+    ) AS AadhaarNumber,
+
+    ISNULL(b.name,'') AS BranchName,
+    ISNULL(g.name,'') AS Designation
+
+FROM dbo.PayMast p
+
+LEFT JOIN dbo.brncmast b
+    ON TRY_CONVERT(INT,b.code)
+     = TRY_CONVERT(INT,p.brnc_code)
+
+LEFT JOIN dbo.gradmast g
+    ON TRY_CONVERT(INT,g.code)
+     = TRY_CONVERT(INT,p.grad_Code)
+
+WHERE TRY_CONVERT(INT,p.code) = @EmployeeCode;";
+
+                    Add(cmd, "@EmployeeCode", employeeCode);
+
+                    using var rd = await cmd.ExecuteReaderAsync();
+
+                    if (!await rd.ReadAsync())
+                        return NotFound("Employee not found.");
+
+                    model.EmployeeCode =
+                        Convert.ToInt32(rd["EmployeeCode"]);
+
+                    model.EmployeeName = Text(rd["EmployeeName"]);
+                    model.Designation = Text(rd["Designation"]);
+                    model.BranchName = Text(rd["BranchName"]);
+
+                    model.JoiningDate =
+                        NullablePdfDate(rd["JoiningDate"]);
+
+                    model.RetirementDate =
+                        NullablePdfDate(rd["RetirementDate"]);
+
+                    model.BirthDate =
+                        NullablePdfDate(rd["BirthDate"]);
+
+                    model.PFNumber = Text(rd["PFNumber"]);
+                    model.UANNumber = Text(rd["UANNumber"]);
+                    model.PANNumber = Text(rd["PANNumber"]);
+                    model.AadhaarNumber = Text(rd["AadhaarNumber"]);
+                }
+
+                // =====================================
+                // 2. FETCH MONTH-WISE PAYROLL
+                // =====================================
+
+                var monthlyRows = new List<(
+                    int Year,
+                    int Month,
+                    double Basic,
+                    double DA,
+                    double HRA,
+                    double Allowance,
+                    double Deduction,
+                    double PayableDays
+                )>();
+
+                using (var cmd = cn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+SELECT
+    TRY_CONVERT(INT,[year]) AS PayYear,
+    TRY_CONVERT(INT,[month]) AS PayMonth,
+
+    ISNULL(TRY_CONVERT(FLOAT,basic),0) AS BasicSalary,
+    ISNULL(TRY_CONVERT(FLOAT,da),0) AS DA,
+    ISNULL(TRY_CONVERT(FLOAT,hra),0) AS HRA,
+    ISNULL(TRY_CONVERT(FLOAT,tot_allw),0) AS TotalAllowance,
+    ISNULL(TRY_CONVERT(FLOAT,tot_dedu),0) AS TotalDeduction,
+    ISNULL(TRY_CONVERT(FLOAT,days),0) AS PayableDays
+
+FROM dbo.paytrn
+
+WHERE TRY_CONVERT(INT,code) = @EmployeeCode
+
+AND DATEFROMPARTS(
+    TRY_CONVERT(INT,[year]),
+    TRY_CONVERT(INT,[month]),
+    1
+) <= @ToDate
+
+AND EOMONTH(
+    DATEFROMPARTS(
+        TRY_CONVERT(INT,[year]),
+        TRY_CONVERT(INT,[month]),
+        1
+    )
+) >= @FromDate
+
+ORDER BY PayYear, PayMonth;";
+
+                    Add(cmd, "@EmployeeCode", employeeCode);
+                    Add(cmd, "@FromDate", fromDate.Date);
+                    Add(cmd, "@ToDate", toDate.Date);
+
+                    using var rd = await cmd.ExecuteReaderAsync();
+
+                    while (await rd.ReadAsync())
+                    {
+                        monthlyRows.Add((
+                            Convert.ToInt32(rd["PayYear"]),
+                            Convert.ToInt32(rd["PayMonth"]),
+                            Number(rd["BasicSalary"]),
+                            Number(rd["DA"]),
+                            Number(rd["HRA"]),
+                            Number(rd["TotalAllowance"]),
+                            Number(rd["TotalDeduction"]),
+                            Number(rd["PayableDays"])
+                        ));
+                    }
+                }
+
+                if (monthlyRows.Count == 0)
+                {
+                    return NotFound(
+                        "Salary data not found for the selected date range.");
+                }
+
+                // =====================================
+                // 3. MONTH-WISE WPL AND BASIC
+                // =====================================
+
+                foreach (var item in monthlyRows)
+                {
+                    DateTime monthStart =
+                        new DateTime(item.Year, item.Month, 1);
+
+                    DateTime monthEnd =
+                        monthStart.AddMonths(1).AddDays(-1);
+
+                    int daysInMonth =
+                        DateTime.DaysInMonth(item.Year, item.Month);
+
+                    double wplDays = 0;
+
+                    using (var cmd = cn.CreateCommand())
+                    {
+                        cmd.CommandText = @"
+SELECT ISNULL(SUM(
+    CASE
+        WHEN sact_from_date IS NULL
+          OR sact_to_date IS NULL
+            THEN 0
+
+        ELSE DATEDIFF(
+            DAY,
+            CASE
+                WHEN sact_from_date < @MonthStart
+                    THEN @MonthStart
+                ELSE sact_from_date
+            END,
+            CASE
+                WHEN sact_to_date > @MonthEnd
+                    THEN @MonthEnd
+                ELSE sact_to_date
+            END
+        ) + 1
+    END
+),0)
+
+FROM dbo.leavtrn
+
+WHERE TRY_CONVERT(INT,empl) = @EmployeeCode
+AND TRY_CONVERT(INT,sact_code) = 10
+AND UPPER(LTRIM(RTRIM(ISNULL(Status,'')))) = 'A'
+AND sact_from_date <= @MonthEnd
+AND sact_to_date >= @MonthStart;";
+
+                        Add(cmd, "@EmployeeCode", employeeCode);
+                        Add(cmd, "@MonthStart", monthStart);
+                        Add(cmd, "@MonthEnd", monthEnd);
+
+                        object? result =
+                            await cmd.ExecuteScalarAsync();
+
+                        wplDays = Number(result ?? 0);
+                    }
+
+                    wplDays = Math.Min(wplDays, daysInMonth);
+
+                    double adjustedBasic = item.Basic;
+
+                    if (wplDays > 0 && item.Basic > 0)
+                    {
+                        double perDayBasic =
+                            item.Basic / daysInMonth;
+
+                        adjustedBasic = Math.Max(
+                            0,
+                            item.Basic - (perDayBasic * wplDays));
+                    }
+
+                    model.OriginalBasicSalary += item.Basic;
+                    model.BasicSalary += adjustedBasic;
+
+                    model.DA += item.DA;
+                    model.HRA += item.HRA;
+
+                    model.TotalAllowance += item.Allowance;
+                    model.TotalDeduction += item.Deduction;
+
+                    model.TotalMonthDays += daysInMonth;
+                    model.WithoutPayLeaveDays += wplDays;
+
+                    model.PayableDays +=
+                        wplDays > 0
+                            ? Math.Max(0, daysInMonth - wplDays)
+                            : item.PayableDays;
+                }
+
+                // =====================================
+                // 4. CONSOLIDATED EARNINGS
+                // paytrnft flag = 1
+                // =====================================
+
+                using (var cmd = cn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+SELECT
+    TRY_CONVERT(INT,ft.allw_dedu_code) AS ComponentCode,
+
+    LTRIM(RTRIM(ISNULL(am.name,''))) AS ComponentName,
+
+    SUM(
+        ISNULL(TRY_CONVERT(FLOAT,ft.amt),0)
+    ) AS Amount
+
+FROM dbo.paytrnft ft
+
+INNER JOIN dbo.allwmast am
+    ON TRY_CONVERT(INT,am.code)
+     = TRY_CONVERT(INT,ft.allw_dedu_code)
+
+WHERE TRY_CONVERT(INT,ft.empl) = @EmployeeCode
+AND TRY_CONVERT(INT,ft.flag) = 1
+
+AND EXISTS
+(
+    SELECT 1
+    FROM dbo.paytrn p
+
+    WHERE TRY_CONVERT(INT,p.code) = @EmployeeCode
+
+    AND TRY_CONVERT(INT,p.[year])
+        = TRY_CONVERT(INT,ft.[year])
+
+    AND TRY_CONVERT(INT,p.[month])
+        = TRY_CONVERT(INT,ft.[month])
+
+    AND DATEFROMPARTS(
+        TRY_CONVERT(INT,p.[year]),
+        TRY_CONVERT(INT,p.[month]),
+        1
+    ) <= @ToDate
+
+    AND EOMONTH(
+        DATEFROMPARTS(
+            TRY_CONVERT(INT,p.[year]),
+            TRY_CONVERT(INT,p.[month]),
+            1
+        )
+    ) >= @FromDate
+)
+
+GROUP BY
+    ft.allw_dedu_code,
+    am.name
+
+ORDER BY
+    TRY_CONVERT(INT,ft.allw_dedu_code);";
+
+                    Add(cmd, "@EmployeeCode", employeeCode);
+                    Add(cmd, "@FromDate", fromDate.Date);
+                    Add(cmd, "@ToDate", toDate.Date);
+
+                    using var rd = await cmd.ExecuteReaderAsync();
+
+                    while (await rd.ReadAsync())
+                    {
+                        string name = Text(rd["ComponentName"]);
+                        double amount = Number(rd["Amount"]);
+
+                        // Basic is displayed separately in PDF.
+                        if (name.Equals(
+                            "BASIC",
+                            StringComparison.OrdinalIgnoreCase))
+                        {
+                            amount = model.BasicSalary;
+                        }
+
+                        model.Earnings.Add(
+                            new SalarySlipComponentViewModel
+                            {
+                                Code =
+                                    rd["ComponentCode"] == DBNull.Value
+                                        ? 0
+                                        : Convert.ToInt32(
+                                            rd["ComponentCode"]),
+
+                                Name = name,
+                                Amount = Math.Round(amount, 2)
+                            });
+                    }
+                }
+
+                // =====================================
+                // 5. CONSOLIDATED DEDUCTIONS
+                // paytrnft flag = 2
+                // =====================================
+
+                using (var cmd = cn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+SELECT
+    TRY_CONVERT(INT,ft.allw_dedu_code) AS ComponentCode,
+
+    LTRIM(RTRIM(ISNULL(dm.name,''))) AS ComponentName,
+
+    SUM(
+        ISNULL(TRY_CONVERT(FLOAT,ft.amt),0)
+    ) AS Amount
+
+FROM dbo.paytrnft ft
+
+INNER JOIN dbo.dedumast dm
+    ON TRY_CONVERT(INT,dm.code)
+     = TRY_CONVERT(INT,ft.allw_dedu_code)
+
+WHERE TRY_CONVERT(INT,ft.empl) = @EmployeeCode
+AND TRY_CONVERT(INT,ft.flag) = 2
+
+AND EXISTS
+(
+    SELECT 1
+    FROM dbo.paytrn p
+
+    WHERE TRY_CONVERT(INT,p.code) = @EmployeeCode
+
+    AND TRY_CONVERT(INT,p.[year])
+        = TRY_CONVERT(INT,ft.[year])
+
+    AND TRY_CONVERT(INT,p.[month])
+        = TRY_CONVERT(INT,ft.[month])
+
+    AND DATEFROMPARTS(
+        TRY_CONVERT(INT,p.[year]),
+        TRY_CONVERT(INT,p.[month]),
+        1
+    ) <= @ToDate
+
+    AND EOMONTH(
+        DATEFROMPARTS(
+            TRY_CONVERT(INT,p.[year]),
+            TRY_CONVERT(INT,p.[month]),
+            1
+        )
+    ) >= @FromDate
+)
+
+GROUP BY
+    ft.allw_dedu_code,
+    dm.name
+
+ORDER BY
+    TRY_CONVERT(INT,ft.allw_dedu_code);";
+
+                    Add(cmd, "@EmployeeCode", employeeCode);
+                    Add(cmd, "@FromDate", fromDate.Date);
+                    Add(cmd, "@ToDate", toDate.Date);
+
+                    using var rd = await cmd.ExecuteReaderAsync();
+
+                    while (await rd.ReadAsync())
+                    {
+                        model.Deductions.Add(
+                            new SalarySlipComponentViewModel
+                            {
+                                Code =
+                                    rd["ComponentCode"] == DBNull.Value
+                                        ? 0
+                                        : Convert.ToInt32(
+                                            rd["ComponentCode"]),
+
+                                Name = Text(rd["ComponentName"]),
+
+                                Amount = Math.Round(
+                                    Number(rd["Amount"]), 2)
+                            });
+                    }
+                }
+
+                // =====================================
+                // 6. FINAL CALCULATIONS
+                // =====================================
+
+                model.BasicSalary =
+                    Math.Round(model.BasicSalary, 2);
+
+                model.TotalAllowance =
+                    Math.Round(model.TotalAllowance, 2);
+
+                model.TotalDeduction =
+                    Math.Round(model.TotalDeduction, 2);
+
+                model.GrossSalary =
+                    Math.Round(
+                        model.BasicSalary + model.TotalAllowance,
+                        2);
+
+                model.NetSalary =
+                    Math.Round(
+                        model.GrossSalary - model.TotalDeduction,
+                        2);
+
+                model.PeriodName =
+                    fromDate.ToString("dd-MM-yyyy")
+                    + " To "
+                    + toDate.ToString("dd-MM-yyyy");
+
+                model.NetSalaryInWords =
+                    PdfNumberToWords(
+                        Convert.ToInt64(
+                            Math.Round(model.NetSalary)));
+
+                // =====================================
+                // 7. GENERATE PDF
+                // =====================================
+
+                QuestPDF.Settings.License =
+                    LicenseType.Community;
+
+                byte[] pdf = Document.Create(container =>
+                {
+                    container.Page(page =>
+                    {
+                        page.Size(PageSizes.A4);
+                        page.Margin(22);
+
+                        page.DefaultTextStyle(x =>
+      x.FontSize(8).FontFamily("Lato"));
+
+                        page.Content().Column(column =>
+                        {
+                            column.Spacing(7);
+
+                            // Company Name
+                            column.Item()
+                                .AlignCenter()
+                                .Text("ABC Company")
+                                .Bold()
+                                .FontSize(17);
+
+                            // Slip Heading
+                            column.Item()
+                                .AlignCenter()
+                                .Text("CONSOLIDATED SALARY SLIP")
+                                .Bold()
+                                .FontSize(12);
+
+                            // Period
+                            column.Item()
+                                .AlignCenter()
+                                .Text("Period: " + model.PeriodName)
+                                .FontSize(9);
+
+                            column.Item()
+                                .PaddingVertical(3)
+                                .LineHorizontal(1);
+
+                            // Employee Details
+                            column.Item()
+                                .Text("EMPLOYEE DETAILS")
+                                .Bold()
+                                .FontSize(10);
+
+                            column.Item().Row(row =>
+                            {
+                                row.RelativeItem().Column(left =>
+                                {
+                                    PdfDetail(
+                                        left,
+                                        "Employee Code",
+                                        model.EmployeeCode.ToString());
+
+                                    PdfDetail(
+                                        left,
+                                        "Employee Name",
+                                        model.EmployeeName);
+
+                                    PdfDetail(
+                                        left,
+                                        "Designation",
+                                        model.Designation);
+
+                                    PdfDetail(
+                                        left,
+                                        "Branch",
+                                        model.BranchName);
+
+                                    PdfDetail(
+                                        left,
+                                        "Joining Date",
+                                        PdfDate(model.JoiningDate));
+
+                                    PdfDetail(
+                                        left,
+                                        "Retirement Date",
+                                        PdfDate(model.RetirementDate));
+                                });
+
+                                row.RelativeItem().Column(right =>
+                                {
+                                    PdfDetail(
+                                        right,
+                                        "PF Number",
+                                        model.PFNumber);
+
+                                    PdfDetail(
+                                        right,
+                                        "UAN Number",
+                                        model.UANNumber);
+
+                                    PdfDetail(
+                                        right,
+                                        "PAN Number",
+                                        model.PANNumber);
+
+                                    PdfDetail(
+                                        right,
+                                        "Aadhaar Number",
+                                        model.AadhaarNumber);
+
+                                    PdfDetail(
+                                        right,
+                                        "Birth Date",
+                                        PdfDate(model.BirthDate));
+                                });
+                            });
+
+                            column.Item()
+                                .PaddingVertical(3)
+                                .LineHorizontal(1);
+
+                            // Earnings and Deductions
+                            column.Item().Row(row =>
+                            {
+                                row.RelativeItem().Column(left =>
+                                {
+                                    left.Item()
+                                        .Text("EARNINGS")
+                                        .Bold()
+                                        .FontSize(10);
+
+                                    PdfAmountRow(
+                                        left,
+                                        "Basic",
+                                        model.BasicSalary);
+
+                                    foreach (var item in model.Earnings
+                                        .Where(x => !x.Name.Equals(
+                                            "BASIC",
+                                            StringComparison.OrdinalIgnoreCase)))
+                                    {
+                                        PdfAmountRow(
+                                            left,
+                                            item.Name,
+                                            item.Amount);
+                                    }
+
+                                    left.Item()
+                                        .PaddingTop(4)
+                                        .BorderTop(1)
+                                        .Row(r =>
+                                        {
+                                            r.RelativeItem()
+                                                .Text("Total Earnings")
+                                                .Bold();
+
+                                            r.ConstantItem(75)
+                                                .AlignRight()
+                                                .Text(
+                                                    model.GrossSalary.ToString("N2"))
+                                                .Bold();
+                                        });
+                                });
+
+                                row.ConstantItem(15);
+
+                                row.RelativeItem().Column(right =>
+                                {
+                                    right.Item()
+                                        .Text("DEDUCTIONS")
+                                        .Bold()
+                                        .FontSize(10);
+
+                                    foreach (var item in model.Deductions)
+                                    {
+                                        PdfAmountRow(
+                                            right,
+                                            item.Name,
+                                            item.Amount);
+                                    }
+
+                                    right.Item()
+                                        .PaddingTop(4)
+                                        .BorderTop(1)
+                                        .Row(r =>
+                                        {
+                                            r.RelativeItem()
+                                                .Text("Total Deductions")
+                                                .Bold();
+
+                                            r.ConstantItem(75)
+                                                .AlignRight()
+                                                .Text(
+                                                    model.TotalDeduction.ToString("N2"))
+                                                .Bold();
+                                        });
+                                });
+                            });
+
+                            column.Item()
+                                .PaddingVertical(3)
+                                .LineHorizontal(1);
+
+                            // Payment Summary
+                            column.Item()
+                                .Text("PAYMENT SUMMARY")
+                                .Bold()
+                                .FontSize(10);
+
+                            column.Item().Row(row =>
+                            {
+                                row.RelativeItem().Text(
+                                    "Total Month Days: "
+                                    + model.TotalMonthDays.ToString("N0"));
+
+                                row.RelativeItem().Text(
+                                    "WPL Days: "
+                                    + model.WithoutPayLeaveDays.ToString("N2"));
+
+                                row.RelativeItem().Text(
+                                    "Payable Days: "
+                                    + model.PayableDays.ToString("N2"));
+                            });
+
+                            // Net Salary
+                            column.Item()
+                                .PaddingVertical(4)
+                                .Border(1)
+                                .Padding(7)
+                                .Column(total =>
+                                {
+                                    total.Item().Row(row =>
+                                    {
+                                        row.RelativeItem()
+                                            .Text("NET SALARY")
+                                            .Bold()
+                                            .FontSize(12);
+
+                                        row.ConstantItem(130)
+                                            .AlignRight()
+                                            .Text(
+                                                "₹ " + model.NetSalary.ToString("N2"))
+                                            .Bold()
+                                            .FontSize(12);
+                                    });
+
+                                    total.Item()
+                                        .PaddingTop(3)
+                                        .Text(
+                                            "In Words: "
+                                            + model.NetSalaryInWords)
+                                        .Bold()
+                                        .FontSize(8);
+                                });
+
+                            // Signature
+                            column.Item()
+                                .PaddingTop(18)
+                                .AlignRight()
+                                .Text("Secretary Sign")
+                                .Bold();
+                        });
+                    });
+                }).GeneratePdf();
+
+                string fileName =
+                    $"ConsolidatedSalarySlip_{employeeCode}_{fromDate:yyyyMMdd}_{toDate:yyyyMMdd}.pdf";
+
+                return File(
+                    pdf,
+                    "application/pdf",
+                    fileName);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(
+                    "Unable to generate Consolidated Salary Slip: "
+                    + ex.Message);
+            }
+            finally
+            {
                 if (close &&
                     cn.State == ConnectionState.Open)
                 {
                     await cn.CloseAsync();
                 }
             }
+        }
 
-            return View(model);
+        // =========================================
+        // PDF HELPER METHODS
+        // =========================================
+
+        private static void PdfDetail(
+            ColumnDescriptor column,
+            string label,
+            string value)
+        {
+            column.Item()
+                .PaddingBottom(3)
+                .Row(row =>
+                {
+                    row.RelativeItem(1)
+                        .Text(label)
+                        .SemiBold();
+
+                    row.RelativeItem(1.5f)
+                        .Text(": " + (
+                            string.IsNullOrWhiteSpace(value)
+                                ? "-"
+                                : value));
+                });
+        }
+
+        private static void PdfAmountRow(
+            ColumnDescriptor column,
+            string name,
+            double amount)
+        {
+            column.Item()
+                .PaddingBottom(3)
+                .Row(row =>
+                {
+                    row.RelativeItem()
+                        .Text(name);
+
+                    row.ConstantItem(75)
+                        .AlignRight()
+                        .Text(amount.ToString("N2"));
+                });
+        }
+
+        private static string PdfDate(DateTime? date)
+        {
+            return date.HasValue
+                ? date.Value.ToString("dd-MM-yyyy")
+                : "-";
+        }
+
+        private static DateTime? NullablePdfDate(object value)
+        {
+            return value == DBNull.Value
+                ? null
+                : Convert.ToDateTime(value);
+        }
+
+        private static string PdfNumberToWords(long number)
+        {
+            if (number == 0)
+                return "Zero Only";
+
+            if (number < 0)
+                return "Minus "
+                    + PdfNumberToWords(Math.Abs(number));
+
+            string[] ones =
+            {
+                "", "One", "Two", "Three", "Four",
+                "Five", "Six", "Seven", "Eight", "Nine",
+                "Ten", "Eleven", "Twelve", "Thirteen",
+                "Fourteen", "Fifteen", "Sixteen",
+                "Seventeen", "Eighteen", "Nineteen"
+            };
+
+            string[] tens =
+            {
+                "", "", "Twenty", "Thirty", "Forty",
+                "Fifty", "Sixty", "Seventy",
+                "Eighty", "Ninety"
+            };
+
+            string words = "";
+
+            if (number >= 10000000)
+            {
+                words += PdfNumberToWordsPart(
+                    number / 10000000) + " Crore ";
+
+                number %= 10000000;
+            }
+
+            if (number >= 100000)
+            {
+                words += PdfNumberToWordsPart(
+                    number / 100000) + " Lakh ";
+
+                number %= 100000;
+            }
+
+            if (number >= 1000)
+            {
+                words += PdfNumberToWordsPart(
+                    number / 1000) + " Thousand ";
+
+                number %= 1000;
+            }
+
+            if (number >= 100)
+            {
+                words += ones[number / 100] + " Hundred ";
+                number %= 100;
+            }
+
+            if (number >= 20)
+            {
+                words += tens[number / 10] + " ";
+                number %= 10;
+            }
+
+            if (number > 0)
+                words += ones[number] + " ";
+
+            return words.Trim() + " Only";
+        }
+
+        private static string PdfNumberToWordsPart(long number)
+        {
+            string result = PdfNumberToWords(number);
+
+            return result
+                .Replace(" Only", "")
+                .Trim();
         }
 
         // =========================================
@@ -407,6 +1310,29 @@ namespace Employee_Management_System.Controllers
         }
 
         // =========================================
+        // NUMBER CONVERSION
+        // =========================================
+
+        private static double Number(object value)
+        {
+            return value == DBNull.Value
+                ? 0
+                : Convert.ToDouble(value);
+        }
+
+        // =========================================
+        // DATE CONVERSION
+        // =========================================
+
+        private static DateTime? NullableDate(object value)
+        {
+            if (value == DBNull.Value)
+                return null;
+
+            return Convert.ToDateTime(value);
+        }
+
+        // =========================================
         // FETCH TRANSACTION ROWS
         // =========================================
 
@@ -428,8 +1354,7 @@ namespace Employee_Management_System.Controllers
             Add(cmd, "@FromDate", from);
             Add(cmd, "@ToDate", to);
 
-            using var rd =
-                await cmd.ExecuteReaderAsync();
+            using var rd = await cmd.ExecuteReaderAsync();
 
             while (await rd.ReadAsync())
             {
