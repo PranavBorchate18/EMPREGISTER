@@ -1,168 +1,347 @@
 ﻿@model Employee_Management_System.Models.EmployeeTransactionDashboardViewModel
+@using System.Collections.Generic
 
 @{
     ViewData["Title"] = "Employee Dashboard";
+
+    string employeeTypeName = Model.EmployeeType switch
+    {
+        1 => "Permanent",
+        2 => "Permanent",
+        3 => "Permanent",
+        4 => "Permanent",
+        5 => "Permanent",
+        6 => "Contract",
+        7 => "Temporary",
+        8 => "Retirement",
+        9 => "Suspend",
+        10 => "Resign",
+        null => "-",
+        _ => "Other"
+    };
+
+    string[] monthNames =
+    {
+        "",
+        "January", "February", "March", "April",
+        "May", "June", "July", "August",
+        "September", "October", "November", "December"
+    };
+
+    // Month-wise PDF download periods are supplied separately by Controller.
+    List<Dictionary<string, string>> monthlySalaryPeriods =
+        ViewBag.MonthlySalaryPeriods as List<Dictionary<string, string>>
+        ?? new List<Dictionary<string, string>>();
 }
 
 <style>
+    .etd-page {
+        padding: 22px;
+        background: #f5f7fb;
+        min-height: 100vh;
+    }
+
     .etd-hero {
         background: linear-gradient(115deg, #12376b, #2366ad);
         color: #fff;
-        border-radius: 14px;
-        padding: 24px 28px;
-        margin-bottom: 20px;
+        padding: 26px 30px;
+        border-radius: 15px;
+        margin-bottom: 24px;
+        box-shadow: 0 5px 18px rgba(18, 55, 107, .16);
     }
+
+        .etd-hero h2 {
+            font-size: 25px;
+            font-weight: 700;
+            margin-bottom: 7px;
+        }
+
+        .etd-hero p {
+            margin: 0;
+            opacity: .9;
+            font-size: 14px;
+        }
 
     .etd-card {
-        border: 1px solid #e5ebf3;
-        border-radius: 12px;
-        box-shadow: 0 4px 16px rgba(25,55,95,.06);
-        margin-bottom: 20px;
-        overflow: hidden;
         background: #fff;
+        border: 1px solid #e6eaf0;
+        border-radius: 13px;
+        padding: 22px;
+        margin-bottom: 22px;
+        box-shadow: 0 3px 12px rgba(20, 40, 80, .045);
     }
 
-    .etd-card-head {
-        background: #f1f6fd;
-        color: #173e70;
-        padding: 14px 18px;
+    .etd-card-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 17px;
         font-weight: 700;
-        border-bottom: 1px solid #e4ebf5;
+        color: #173b68;
+        margin-bottom: 20px;
     }
 
-    .etd-info {
-        height: 100%;
-        padding: 14px 16px;
-        border: 1px solid #e7edf5;
-        border-radius: 9px;
-        background: #fff;
-    }
+        .etd-card-title i {
+            font-size: 19px;
+            color: #2873bd;
+        }
 
     .etd-label {
-        font-size: 12px;
-        color: #6b7788;
-        margin-bottom: 5px;
-    }
-
-    .etd-value {
-        font-size: 16px;
-        font-weight: 700;
-        color: #172f50;
-        overflow-wrap: anywhere;
-    }
-
-    .etd-table th {
-        background: #f6f8fb;
-        color: #334155;
-        font-size: 12px;
-        white-space: nowrap;
-    }
-
-    .etd-table td {
         font-size: 13px;
-        white-space: nowrap;
-        vertical-align: middle;
+        font-weight: 600;
+        color: #4b5563;
+        margin-bottom: 7px;
+    }
+
+    .etd-control {
+        height: 43px;
+        border-radius: 8px;
+        border: 1px solid #dce2eb;
+        font-size: 14px;
+    }
+
+        .etd-control:focus {
+            border-color: #2873bd;
+            box-shadow: 0 0 0 3px rgba(40, 115, 189, .10);
+        }
+
+    .etd-search-btn {
+        height: 43px;
+        padding: 0 24px;
+        border-radius: 8px;
+        font-weight: 600;
+        background: #1765ad;
+        border: none;
+        color: white;
+    }
+
+        .etd-search-btn:hover {
+            background: #104d88;
+            color: white;
+        }
+
+    .etd-info-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 15px;
+    }
+
+    .etd-info-item {
+        background: #f8fafc;
+        border: 1px solid #e9edf3;
+        border-radius: 9px;
+        padding: 13px 15px;
+        min-height: 75px;
+    }
+
+    .etd-info-label {
+        color: #6b7280;
+        font-size: 12px;
+        margin-bottom: 7px;
+        font-weight: 600;
+    }
+
+    .etd-info-value {
+        color: #172b4d;
+        font-size: 15px;
+        font-weight: 700;
+        word-break: break-word;
+    }
+
+    .etd-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .etd-pdf-btn {
+        border-radius: 8px;
+        font-weight: 600;
+        padding: 9px 15px;
     }
 
     .etd-empty {
-        padding: 25px;
         text-align: center;
-        color: #8994a3;
+        padding: 35px 15px;
+        color: #6b7280;
     }
 
-    .etd-count {
-        font-size: 12px;
-        background: #dcecff;
-        color: #164a83;
-        border-radius: 20px;
-        padding: 5px 10px;
+        .etd-empty i {
+            font-size: 35px;
+            color: #9ca3af;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+    .etd-alert {
+        border-radius: 9px;
+        padding: 13px 16px;
+        font-size: 14px;
+    }
+
+    .etd-section-heading {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: #173b68;
+        font-size: 17px;
+        font-weight: 700;
+        margin-bottom: 17px;
+    }
+
+        .etd-section-heading i {
+            color: #2873bd;
+        }
+
+    .etd-month-download {
+        border-top: 1px solid #e9edf3;
+        margin-top: 18px;
+        padding-top: 17px;
+    }
+
+    .etd-month-download-title {
+        color: #173b68;
+        font-size: 14px;
+        font-weight: 700;
+        margin-bottom: 12px;
+    }
+
+    .etd-month-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .etd-month-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid #f0c7cc;
+        background: #fff7f7;
+        color: #b42332;
+        border-radius: 8px;
+        padding: 9px 13px;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: .2s ease;
+    }
+
+        .etd-month-btn:hover {
+            background: #b42332;
+            border-color: #b42332;
+            color: #fff;
+        }
+
+    @@media (max-width: 992px) {
+        .etd-info-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 576px) {
+        .etd-page {
+            padding: 12px;
+        }
+
+        .etd-hero {
+            padding: 20px;
+        }
+
+            .etd-hero h2 {
+                font-size: 21px;
+            }
+
+        .etd-info-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .etd-card {
+            padding: 16px;
+        }
+
+        .etd-actions {
+            align-items: flex-start;
+        }
+
+        .etd-month-btn {
+            width: 100%;
+            justify-content: center;
+        }
     }
 </style>
 
-<div class="container-fluid py-3">
+<div class="etd-page">
 
     <!-- PAGE HEADER -->
     <div class="etd-hero">
-        <div class="d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-3">
             <div>
-                <h2 class="mb-1 fw-bold">
-                    <i class="bi bi-person-vcard me-2"></i>
-                    Employee Transaction Dashboard
-                </h2>
-
-                <div class="opacity-75">
-                    Complete employee transaction history
-                </div>
+                <i class="bi bi-person-vcard" style="font-size:42px;"></i>
             </div>
-
-            <i class="bi bi-calendar3 fs-1"></i>
+            <div>
+                <h2>Employee Dashboard</h2>
+                <p>Employee information, salary history, leave details and transaction records</p>
+            </div>
         </div>
     </div>
 
     <!-- SEARCH FILTER -->
     <div class="etd-card">
-        <div class="p-3 p-lg-4">
-            <form asp-controller="EmployeeTransactionDashboard"
-                  asp-action="Index"
-                  method="get">
-
-                <div class="row g-3 align-items-end">
-
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">
-                            Employee Code
-                        </label>
-
-                        <input type="number"
-                               min="1"
-                               name="employeeCode"
-                               value="@Model.EmployeeCode"
-                               class="form-control"
-                               required />
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">
-                            From Date
-                        </label>
-
-                        <input type="date"
-                               name="fromDate"
-                               value="@Model.FromDate?.ToString("yyyy-MM-dd")"
-                               class="form-control"
-                               required />
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">
-                            To Date
-                        </label>
-
-                        <input type="date"
-                               name="toDate"
-                               value="@Model.ToDate?.ToString("yyyy-MM-dd")"
-                               class="form-control"
-                               required />
-                    </div>
-
-                    <div class="col-md-3">
-                        <button class="btn btn-primary w-100"
-                                type="submit">
-                            <i class="bi bi-search me-2"></i>
-                            Search Transactions
-                        </button>
-                    </div>
-
-                </div>
-            </form>
+        <div class="etd-card-title">
+            <i class="bi bi-search"></i>
+            Employee Search
         </div>
+
+        <form asp-controller="EmployeeTransactionDashboard" asp-action="Index" method="get">
+            <div class="row g-3 align-items-end">
+                <div class="col-lg-3 col-md-6">
+                    <label class="etd-label">Employee Code</label>
+                    <input type="number"
+                           name="employeeCode"
+                           class="form-control etd-control"
+                           value="@Model.EmployeeCode"
+                           placeholder="Enter Employee Code"
+                           min="1"
+                           required />
+                </div>
+
+                <div class="col-lg-3 col-md-6">
+                    <label class="etd-label">From Date</label>
+                    <input type="date"
+                           name="fromDate"
+                           class="form-control etd-control"
+                           value="@Model.FromDate?.ToString("yyyy-MM-dd")"
+                           required />
+                </div>
+
+                <div class="col-lg-3 col-md-6">
+                    <label class="etd-label">To Date</label>
+                    <input type="date"
+                           name="toDate"
+                           class="form-control etd-control"
+                           value="@Model.ToDate?.ToString("yyyy-MM-dd")"
+                           required />
+                </div>
+
+                <div class="col-lg-3 col-md-6">
+                    <button type="submit" class="btn etd-search-btn w-100">
+                        <i class="bi bi-search me-1"></i>
+                        Search Employee
+                    </button>
+                </div>
+            </div>
+        </form>
     </div>
 
     <!-- ERROR MESSAGE -->
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
-        <div class="alert alert-warning">
-            <i class="bi bi-exclamation-triangle me-2"></i>
+        <div class="alert alert-danger etd-alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
             @Model.ErrorMessage
         </div>
     }
@@ -171,136 +350,219 @@
     {
         <!-- EMPLOYEE INFORMATION -->
         <div class="etd-card">
+            <div class="etd-actions">
+                <div class="etd-card-title mb-0">
+                    <i class="bi bi-person-badge"></i>
+                    Employee Information
+                </div>
 
-            <div class="etd-card-head">
-                <i class="bi bi-person-badge me-2"></i>
-                Employee Information
+                <!-- SALARY SLIP OPTIONS -->
+                <div class="dropdown">
+                    <button class="btn btn-primary dropdown-toggle etd-pdf-btn"
+                            type="button"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>
+                        Generate Salary Slip PDF
+                    </button>
+
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li>
+                            <a class="dropdown-item"
+                               asp-controller="EmployeeTransactionDashboard"
+                               asp-action="ConsolidatedSalarySlipPdf"
+                               asp-route-employeeCode="@Model.EmployeeCode"
+                               asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")"
+                               asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")">
+                                <i class="bi bi-file-pdf text-danger me-2"></i>
+                                Consolidated Salary
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             </div>
 
-            <div class="p-3">
-                <div class="row g-3">
+            <div class="etd-info-grid">
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Employee Code</div>
+                    <div class="etd-info-value">@Model.EmployeeCode</div>
+                </div>
 
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Employee Code</div>
-                            <div class="etd-value">@Model.EmployeeCode</div>
-                        </div>
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Employee Name</div>
+                    <div class="etd-info-value">@Model.EmployeeName</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Employee Type</div>
+                    <div class="etd-info-value">@employeeTypeName</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Grade</div>
+                    <div class="etd-info-value">@Model.GradeName</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Branch</div>
+                    <div class="etd-info-value">@Model.BranchName</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Joining Date</div>
+                    <div class="etd-info-value">@Model.JoiningDate?.ToString("dd-MM-yyyy")</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Basic Salary</div>
+                    <div class="etd-info-value">₹ @Model.BasicSalary?.ToString("N2")</div>
+                </div>
+
+                <div class="etd-info-item">
+                    <div class="etd-info-label">Selected Period</div>
+                    <div class="etd-info-value">
+                        @Model.FromDate?.ToString("dd-MM-yyyy") - @Model.ToDate?.ToString("dd-MM-yyyy")
                     </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Employee Name</div>
-                            <div class="etd-value">@Model.EmployeeName</div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Employee Type Code</div>
-                            <div class="etd-value">@Model.EmployeeType</div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Grade</div>
-                            <div class="etd-value">@Model.GradeName</div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Branch</div>
-                            <div class="etd-value">@Model.BranchName</div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Joining Date</div>
-                            <div class="etd-value">
-                                @(Model.JoiningDate?.ToString("dd-MM-yyyy") ?? "-")
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Current Basic</div>
-                            <div class="etd-value">
-                                @(Model.BasicSalary?.ToString("N2") ?? "-")
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-3">
-                        <div class="etd-info">
-                            <div class="etd-label">Selected Period</div>
-                            <div class="etd-value">
-                                @Model.FromDate?.ToString("dd-MM-yyyy")
-                                -
-                                @Model.ToDate?.ToString("dd-MM-yyyy")
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
             </div>
         </div>
 
         <!-- 1. SALARY HISTORY -->
-        @await Html.PartialAsync(
-        "_TransactionTable",
-        (Title: "1. Salary History",
-        Icon: "bi-cash-stack",
-        Rows: Model.MonthlySalary)
-        )
-
-    <!-- CONSOLIDATED SALARY SLIP PDF BUTTON -->
-    <div class="etd-card">
-        <div class="p-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
-
-            <div>
-                <h6 class="fw-bold mb-1">
-                    <i class="bi bi-file-earmark-pdf text-danger me-2"></i>
-                    Consolidated Salary Slip
-                </h6>
-
-                <small class="text-muted">
-                    Generate one combined salary slip for the selected date range.
-                </small>
+        <div class="etd-card">
+            <div class="etd-section-heading">
+                <i class="bi bi-cash-stack"></i>
+                1. Salary History
             </div>
 
-            <a asp-controller="EmployeeTransactionDashboard"
-               asp-action="ConsolidatedSalarySlipPdf"
-               asp-route-employeeCode="@Model.EmployeeCode"
-               asp-route-fromDate="@Model.FromDate?.ToString("yyyy-MM-dd")"
-               asp-route-toDate="@Model.ToDate?.ToString("yyyy-MM-dd")"
-               class="btn btn-danger"
-               target="_blank">
+            @if (Model.MonthlySalary != null && Model.MonthlySalary.Count > 0)
+            {
+                @await Html.PartialAsync(
+                "_TransactionTable",
+                (
+                Title: "Salary Summary for Selected Period",
+                Icon: "bi-cash-stack",
+                Rows: Model.MonthlySalary
+                )
+                )
 
-                <i class="bi bi-file-earmark-pdf me-2"></i>
-                Generate Salary Slip PDF
-            </a>
+        <!-- INDIVIDUAL MONTH-WISE PDF DOWNLOAD -->
+        <div class="etd-month-download">
+            <div class="etd-month-download-title">
+                <i class="bi bi-file-earmark-pdf text-danger me-1"></i>
+                Download Individual Monthly Salary Slips
+            </div>
 
+            @if (monthlySalaryPeriods.Count > 0)
+                    {
+                        <div class="etd-month-list">
+                            @foreach (var salaryPeriod in monthlySalaryPeriods)
+                            {
+                                string yearText = salaryPeriod.TryGetValue("Year", out var y)
+                                ? y : "";
+
+                                string monthText = salaryPeriod.TryGetValue("Month", out var m)
+                                ? m : "";
+
+                                if (int.TryParse(yearText, out int salaryYear) &&
+                                int.TryParse(monthText, out int salaryMonth) &&
+                                salaryMonth >= 1 && salaryMonth <= 12)
+                                {
+                                    <a class="etd-month-btn"
+                                       asp-controller="EmployeeTransactionDashboard"
+                                       asp-action="MonthWiseSalarySlipPdf"
+                                       asp-route-employeeCode="@Model.EmployeeCode"
+                                       asp-route-year="@salaryYear"
+                                       asp-route-month="@salaryMonth">
+                                        <i class="bi bi-file-pdf-fill"></i>
+                                        @monthNames[salaryMonth] @salaryYear
+                                        <span>Download</span>
+                                    </a>
+                                }
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-muted small">
+                            No individual monthly salary slips are available for this period.
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="etd-empty">
+                    <i class="bi bi-inbox"></i>
+                    No salary records found for the selected period.
+                </div>
+            }
         </div>
-    </div>
 
-    <!-- 2. LEAVE BALANCE -->
-    @await Html.PartialAsync(
-        "_TransactionTable",
-        (Title: "2. Leave Balance",
-        Icon: "bi-calendar2-week",
-        Rows: Model.LeaveCreditDebit)
-        )
+        <!-- 2. LEAVE BALANCE -->
+        <div class="etd-card">
+            <div class="etd-section-heading">
+                <i class="bi bi-calendar-check"></i>
+                2. Leave Balance
+            </div>
 
-    <!-- 3. EMPLOYEE TYPE CHANGE HISTORY -->
-    @await Html.PartialAsync(
-        "_TransactionTable",
-        (Title: "3. Employee Type Change History",
-        Icon: "bi-arrow-left-right",
-        Rows: Model.EmployeeTypeHistory)
-        )
-        }
+            @if (Model.LeaveCreditDebit != null && Model.LeaveCreditDebit.Count > 0)
+            {
+                @await Html.PartialAsync(
+                "_TransactionTable",
+                (
+                Title: "Leave Credit / Debit / Balance",
+                Icon: "bi-calendar-check",
+                Rows: Model.LeaveCreditDebit
+                )
+                )
+                }
+            else
+            {
+                <div class="etd-empty">
+                    <i class="bi bi-calendar-x"></i>
+                    No leave records found.
+                </div>
+            }
+        </div>
 
+        <!-- 3. EMPLOYEE TYPE CHANGE HISTORY -->
+        <div class="etd-card">
+            <div class="etd-section-heading">
+                <i class="bi bi-arrow-left-right"></i>
+                3. Employee Type Change History
+            </div>
+
+            @if (Model.EmployeeTypeHistory != null && Model.EmployeeTypeHistory.Count > 0)
+            {
+                @await Html.PartialAsync(
+                "_TransactionTable",
+                (
+                Title: "Employee Type Change History",
+                Icon: "bi-arrow-left-right",
+                Rows: Model.EmployeeTypeHistory
+                )
+                )
+                }
+            else
+            {
+                <div class="etd-empty">
+                    <i class="bi bi-clock-history"></i>
+                    No employee type change records found.
+                </div>
+            }
+        </div>
+    }
+    else if (string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <!-- INITIAL EMPTY STATE -->
+        <div class="etd-card">
+            <div class="etd-empty">
+                <i class="bi bi-person-search"></i>
+                <h5 class="fw-bold text-dark">Search Employee</h5>
+                <p class="mb-0">
+                    Enter Employee Code and select From Date and To Date to view employee transactions.
+                </p>
+            </div>
+        </div>
+    }
 </div>
