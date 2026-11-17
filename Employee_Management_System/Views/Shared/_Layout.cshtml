@@ -66,15 +66,33 @@
         var currentOrganisationCode = Context.Session.GetString("OrganisationCode");
 
         // Organisation image: OrganisationDB -> dbo.OrganisationMaster.image
+        // The database may store either a complete data URI or raw Base64.
         string? currentOrganisationImage = null;
 
         if (!string.IsNullOrWhiteSpace(currentOrganisationCode))
         {
-            currentOrganisationImage = await OrgDb.OrganisationMasters
-                .AsNoTracking()
-                .Where(x => x.Code == currentOrganisationCode)
-                .Select(x => x.Image)
-                .FirstOrDefaultAsync();
+            var storedOrganisationImage = await OrgDb.OrganisationMasters
+            .AsNoTracking()
+            .Where(x => x.Code == currentOrganisationCode)
+            .Select(x => x.Image)
+            .FirstOrDefaultAsync();
+
+            if (!string.IsNullOrWhiteSpace(storedOrganisationImage))
+            {
+                storedOrganisationImage = storedOrganisationImage.Trim();
+
+                if (storedOrganisationImage.StartsWith(
+                "data:image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    currentOrganisationImage = storedOrganisationImage;
+                }
+                else
+                {
+                    // SQL value starts with /9j/, which is JPEG Base64.
+                    currentOrganisationImage =
+                    $"data:image/jpeg;base64,{storedOrganisationImage}";
+                }
+            }
         }
 
         if (string.IsNullOrWhiteSpace(currentUserName))

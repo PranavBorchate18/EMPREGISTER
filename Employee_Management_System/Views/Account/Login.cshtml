@@ -27,9 +27,11 @@
 
     string? loginMessage = TempData["LoginMessage"] as string;
 
-    // Organisation image: OrganisationDB -> dbo.OrganisationMaster.image
+    // Read the organisation image directly from OrganisationDB.dbo.OrganisationMaster.
+    // The Image column currently stores JPEG Base64 data (for example: /9j/4AAQ...).
     string? orgCode = Context.Session.GetString("OrganisationCode");
     string? orgImage = null;
+    string? orgImageSrc = null;
 
     if (!string.IsNullOrWhiteSpace(orgCode))
     {
@@ -38,6 +40,34 @@
             .Where(x => x.Code == orgCode)
             .Select(x => x.Image)
             .FirstOrDefaultAsync();
+
+        if (!string.IsNullOrWhiteSpace(orgImage))
+        {
+            orgImage = orgImage.Trim();
+
+            // Remove whitespace/new lines that may be present in a stored Base64 value.
+            orgImage = string.Concat(orgImage.Where(c => !char.IsWhiteSpace(c)));
+
+            // If the database already contains a complete data URI, use it as-is.
+            if (orgImage.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            {
+                orgImageSrc = orgImage;
+            }
+            else
+            {
+                // The current database value starts with /9j/, which is JPEG Base64.
+                string mimeType =
+                    orgImage.StartsWith("iVBOR", StringComparison.Ordinal)
+                        ? "image/png"
+                        : orgImage.StartsWith("R0lGOD", StringComparison.Ordinal)
+                            ? "image/gif"
+                            : orgImage.StartsWith("UklGR", StringComparison.Ordinal)
+                                ? "image/webp"
+                                : "image/jpeg";
+
+                orgImageSrc = $"data:{mimeType};base64,{orgImage}";
+            }
+        }
     }
 }
 
@@ -304,7 +334,10 @@
                 @if (!string.IsNullOrWhiteSpace(orgImage))
                 {
                     <div class="login-logo">
-                        <img src="@orgImage" alt="Organisation Logo" />
+                        <img src="@orgImageSrc"
+                             alt="Organisation Logo"
+                             loading="eager"
+                             decoding="async" />
                     </div>
                 }
                 else
