@@ -25,5 +25,9 @@ namespace Employee_Management_System.Models
         [Column("DatabaseName")]
         [Display(Name = "Database Name")]
         public string DatabaseName { get; set; } = string.Empty;
+
+        [Column("image")]
+        [Display(Name = "Organisation Image")]
+        public string? Image { get; set; }
     }
 }

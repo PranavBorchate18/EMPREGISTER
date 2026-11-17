@@ -43,6 +43,10 @@ namespace Employee_Management_System.Data
                     .HasColumnName("OrganisationName")
                     .HasMaxLength(200)
                     .IsRequired();
+
+                entity.Property(x => x.Image)
+                    .HasColumnName("image")
+                    .IsRequired(false);
             });
         }
     }

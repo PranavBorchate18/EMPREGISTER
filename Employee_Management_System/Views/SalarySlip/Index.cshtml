@@ -1,4 +1,6 @@
 ﻿@model Employee_Management_System.Models.SalarySlipViewModel
+@using Microsoft.EntityFrameworkCore
+@inject Employee_Management_System.Data.OrganisationDbContext OrgDb
 
 @{
     ViewData["Title"] = "Salary Slip";
@@ -19,6 +21,19 @@
         "November",
         "December"
     };
+
+    // Organisation image: OrganisationDB -> dbo.OrganisationMaster.image
+    string? orgCode = Context.Session.GetString("OrganisationCode");
+    string? orgImage = null;
+
+    if (!string.IsNullOrWhiteSpace(orgCode))
+    {
+        orgImage = await OrgDb.OrganisationMasters
+            .AsNoTracking()
+            .Where(x => x.Code == orgCode)
+            .Select(x => x.Image)
+            .FirstOrDefaultAsync();
+    }
 }
 
 <style>
@@ -139,6 +154,34 @@
         margin-top: 45px;
         text-align: right;
         font-weight: 600;
+    }
+
+    /* Header: organisation logo (left) + company title (centre) */
+    .slip-header {
+        position: relative;
+        margin-bottom: 18px;
+    }
+
+        .slip-header.has-logo {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 120px;
+            padding: 0 140px;
+        }
+
+            .slip-header.has-logo .salary-month {
+                margin-bottom: 0;
+            }
+
+    .slip-logo {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 120px;
+        height: 120px;
+        object-fit: contain;
     }
 
     .print-button-area {
@@ -283,14 +326,23 @@
         <div id="salarySlipPrintArea"
              class="salary-slip-paper">
 
-            <!-- COMPANY TITLE - LOGO NOT SHOWN -->
-            <div class="salary-title">
-                ABC Company
-            </div>
+            <!-- LOGO (left) + COMPANY TITLE -->
+            <div class="slip-header @(string.IsNullOrWhiteSpace(orgImage) ? "" : "has-logo")">
 
-            <div class="salary-month">
-                Payslip for the month of
-                <strong>@Model.MonthName, @Model.Year</strong>
+                @if (!string.IsNullOrWhiteSpace(orgImage))
+                {
+                    <img class="slip-logo" src="@orgImage" alt="Organisation Logo" />
+                }
+
+                <div class="salary-title">
+                    ABC Company
+                </div>
+
+                <div class="salary-month">
+                    Payslip for the month of
+                    <strong>@Model.MonthName, @Model.Year</strong>
+                </div>
+
             </div>
 
             <div class="employee-info">

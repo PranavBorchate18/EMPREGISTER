@@ -1,5 +1,7 @@
 ﻿@model Employee_Management_System.Models.LoginViewModel
 @using Employee_Management_System.Models
+@using Microsoft.EntityFrameworkCore
+@inject Employee_Management_System.Data.OrganisationDbContext OrgDb
 
 @{
     ViewData["Title"] = "Login";
@@ -24,6 +26,19 @@
     bool loginError = ViewBag.LoginError == true;
 
     string? loginMessage = TempData["LoginMessage"] as string;
+
+    // Organisation image: OrganisationDB -> dbo.OrganisationMaster.image
+    string? orgCode = Context.Session.GetString("OrganisationCode");
+    string? orgImage = null;
+
+    if (!string.IsNullOrWhiteSpace(orgCode))
+    {
+        orgImage = await OrgDb.OrganisationMasters
+            .AsNoTracking()
+            .Where(x => x.Code == orgCode)
+            .Select(x => x.Image)
+            .FirstOrDefaultAsync();
+    }
 }
 
 <!DOCTYPE html>
@@ -103,6 +118,27 @@
             border-radius: 14px;
             margin-bottom: 22px;
         }
+
+        /* Organisation logo (from dbo.OrganisationMaster.image) */
+        .login-logo {
+            width: 200px;
+            height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+            border-radius: 18px;
+            padding: 14px;
+            margin-bottom: 26px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+        }
+
+            .login-logo img {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain;
+                display: block;
+            }
 
         .login-header h2 {
             font-size: 26px;
@@ -228,6 +264,15 @@
                 margin: 0;
             }
 
+            .login-logo {
+                width: 84px;
+                height: 84px;
+                padding: 8px;
+                margin: 0;
+                border-radius: 12px;
+                flex-shrink: 0;
+            }
+
             .login-header h2 {
                 font-size: 18px;
                 margin: 0;
@@ -256,11 +301,20 @@
 
             <div class="login-header">
 
-                <div class="login-icon">
-                    <i class="bi bi-people-fill"></i>
-                </div>
+                @if (!string.IsNullOrWhiteSpace(orgImage))
+                {
+                    <div class="login-logo">
+                        <img src="@orgImage" alt="Organisation Logo" />
+                    </div>
+                }
+                else
+                {
+                    <div class="login-icon">
+                        <i class="bi bi-people-fill"></i>
+                    </div>
 
-                <h2>Employee Management System</h2>
+                    <h2>Employee Management System</h2>
+                }
 
                 @if (!string.IsNullOrWhiteSpace(Context.Session.GetString("OrganisationName")))
                 {
