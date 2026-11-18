@@ -605,7 +605,13 @@
                         </dl>
 
                         <p class="mt-3 mb-0">
-                            Transfer the active session to this tab?
+                            Logout the previous session and continue here?
+                        </p>
+
+                        <p class="small text-muted mt-2 mb-0">
+                            You will need to login again here.
+                            The previous tab will be redirected to the Login page
+                            after you login.
                         </p>
 
                         <div id="tabTakeoverError"
@@ -657,7 +663,21 @@
         <div class="alert alert-warning position-fixed top-0 start-50 translate-middle-x mt-3"
              style="z-index:1050">
 
-            This tab is no longer active. Please use the new active tab.
+            Your session has ended because this account was logged in
+            from another browser or tab. Please login again.
+
+        </div>
+    }
+
+
+    <!-- TAKEOVER APPROVED NOTICE -->
+    @if (ViewBag.TakeoverApproved == true)
+    {
+        <div class="alert alert-info position-fixed top-0 start-50 translate-middle-x mt-3"
+             style="z-index:1050">
+
+            Please login again to continue here.
+            The previous session will be closed after you login.
 
         </div>
     }
@@ -721,7 +741,9 @@
                         </p>
 
                         <p class="small text-muted mt-2 mb-0">
-                            The previous browser will be redirected to the Login page.
+                            You will need to login again here.
+                            The previous browser will be redirected to the Login page
+                            after you login.
                         </p>
 
                     </div>
@@ -950,8 +972,6 @@
 
                 const storageKey = "ems-active-tab-id";
 
-                const transferStorageKey = "ems-tab-transfer-event";
-
                 const expectedOldTabId =
                     @Html.Raw(System.Text.Json.JsonSerializer.Serialize(expectedOldTabId));
 
@@ -1066,62 +1086,10 @@
 
                         }
 
-                        try {
-
-                            if ("BroadcastChannel" in window) {
-
-                                const channel =
-                                    new BroadcastChannel("ems-tab-presence");
-
-                                channel.postMessage({
-
-                                    type: "tab-transfer-complete",
-
-                                    oldTabId: expectedOldTabId
-
-                                });
-
-                                channel.close();
-
-                            }
-
-                        }
-                        catch (error) {
-
-                            console.warn(
-                                "BroadcastChannel notification failed.",
-                                error
-                            );
-
-                        }
-
-                        try {
-
-                            localStorage.setItem(
-                                transferStorageKey,
-                                JSON.stringify({
-
-                                    oldTabId: expectedOldTabId,
-
-                                    newTabId: newTabId,
-
-                                    time: Date.now()
-
-                                })
-                            );
-
-                        }
-                        catch (error) {
-
-                            console.warn(
-                                "Storage notification failed.",
-                                error
-                            );
-
-                        }
-
+                        // Show a clean Login page. Home is NOT opened here.
                         window.location.replace(
-                            result.redirectUrl || "/Home/Index"
+                            result.redirectUrl ||
+                            "/Account/Login?takeover=true"
                         );
 
                     }

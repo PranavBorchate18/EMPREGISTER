@@ -1,5 +1,4 @@
-﻿
-using Employee_Management_System.Data;
+﻿using Employee_Management_System.Data;
 using Employee_Management_System.Models;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +21,12 @@ namespace Employee_Management_System.Controllers
         private const string TakeoverExpectedTokenKey = "EMS_TakeoverExpectedToken";
         private const string TakeoverWorkingDateKey = "EMS_TakeoverWorkingDate";
         private const string TakeoverExpiryKey = "EMS_TakeoverExpiryUtc";
+
+        // Set when the user clicked "Yes, Continue". The old session stays
+        // alive until the new login really completes.
+        private const string TakeoverApprovedLoginKey = "EMS_TakeoverApprovedLogin";
+        private const string TakeoverApprovedTokenKey = "EMS_TakeoverApprovedToken";
+        private const string TakeoverApprovedExpiryKey = "EMS_TakeoverApprovedExpiryUtc";
 
         private readonly ApplicationDbContext _context;
         private readonly ActiveSessionService _activeSessions;
@@ -54,7 +59,8 @@ namespace Employee_Management_System.Controllers
         [HttpGet]
         public IActionResult Login(
             bool tabEntry = false,
-            bool tabLost = false)
+            bool tabLost = false,
+            bool takeover = false)
         {
             if (!IsOrganisationSelected())
             {
@@ -75,6 +81,20 @@ namespace Employee_Management_System.Controllers
                 !string.IsNullOrWhiteSpace(loginId) &&
                 !string.IsNullOrWhiteSpace(token) &&
                 _activeSessions.IsCurrent(sessionKey, token);
+
+            // "Yes, Continue" was already confirmed (same browser or
+            // another browser). Always show a clean login form here.
+            // The previous session is closed only after this login succeeds.
+            if (takeover && IsTakeoverApprovalActive())
+            {
+                ViewBag.TakeoverApproved = true;
+
+                ViewBag.WorkingDate =
+                    HttpContext.Session.GetString("WorkingDate")
+                    ?? DateTime.Today.ToString("yyyy-MM-dd");
+
+                return View(new LoginViewModel());
+            }
 
             // Same browser duplicate tab handling
             if (tabEntry && valid)
@@ -121,6 +141,7 @@ namespace Employee_Management_System.Controllers
             // Keep selected Organisation information.
             ClearLoginSession();
             ClearTakeoverChallenge();
+            ClearTakeoverApproval();
 
             ViewBag.WorkingDate =
                 DateTime.Today.ToString("yyyy-MM-dd");
@@ -143,6 +164,8 @@ namespace Employee_Management_System.Controllers
             ViewBag.WorkingDate =
                 workingDate?.ToString("yyyy-MM-dd")
                 ?? DateTime.Today.ToString("yyyy-MM-dd");
+
+            ViewBag.TakeoverApproved = IsTakeoverApprovalActive();
 
             if (!ModelState.IsValid)
             {
@@ -274,6 +297,27 @@ AND CONVERT(NVARCHAR(50), code) = @Password;";
                 // Credentials have already been verified.
                 if (previous != null)
                 {
+                    // User already clicked "Yes, Continue" earlier and has
+                    // now logged in again: close the previous session and
+                    // start the new one. The previous browser / tab goes
+                    // to the Login page on its next check.
+                    if (IsTakeoverApproved(
+                            dbOrganisationLoginKey,
+                            previous.SessionToken))
+                    {
+                        ClearTakeoverApproval();
+
+                        return await CompleteLogin(
+                            dbLoginId,
+                            userName,
+                            marathiName,
+                            authority,
+                            access,
+                            workingDate.Value,
+                            previous.SessionToken,
+                            connection);
+                    }
+
                     CreateTakeoverChallenge(
                         dbLoginId,
                         previous.SessionToken,
@@ -350,9 +394,13 @@ AND CONVERT(NVARCHAR(50), code) = @Password;";
         }
 
         // POST: /Account/ConfirmTakeover
+        // "Yes, Continue" from a DIFFERENT browser.
+        // Credentials were already verified when the challenge was created.
+        // We do NOT log in here. We only remember the approval and show the
+        // Login page again. The old session is closed after the new login.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ConfirmTakeover(
+        public IActionResult ConfirmTakeover(
             [FromForm] string? challenge)
         {
             if (!IsOrganisationSelected())
@@ -368,9 +416,6 @@ AND CONVERT(NVARCHAR(50), code) = @Password;";
 
             string? expectedToken =
                 HttpContext.Session.GetString(TakeoverExpectedTokenKey);
-
-            string? workingDateText =
-                HttpContext.Session.GetString(TakeoverWorkingDateKey);
 
             string? expiryText =
                 HttpContext.Session.GetString(TakeoverExpiryKey);
@@ -399,19 +444,6 @@ AND CONVERT(NVARCHAR(50), code) = @Password;";
                 return RedirectToAction("Login");
             }
 
-            if (!DateTime.TryParseExact(
-                workingDateText,
-                "yyyy-MM-dd",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out DateTime workingDate))
-            {
-                TempData["LoginMessage"] =
-                    "Working Date is invalid. Please login again.";
-
-                return RedirectToAction("Login");
-            }
-
             string sessionKey =
                 GetOrganisationLoginKey(loginId);
 
@@ -431,125 +463,11 @@ AND CONVERT(NVARCHAR(50), code) = @Password;";
                 return RedirectToAction("Login");
             }
 
-            DbConnection connection =
-                _context.Database.GetDbConnection();
+            ApproveTakeover(sessionKey, expectedToken);
 
-            bool shouldClose =
-                connection.State != ConnectionState.Open;
-
-            try
-            {
-                if (shouldClose)
-                {
-                    await connection.OpenAsync();
-                }
-
-                string userName;
-                string marathiName;
-                string authority;
-                string access;
-                string dbLoginId;
-
-                // Re-read user details.
-                // Password is not stored in Session.
-                using (DbCommand command = connection.CreateCommand())
-                {
-                    command.CommandText = @"
-SELECT TOP 1
-    ini,
-    name,
-    mname,
-    authority,
-    access
-FROM dbo.UserMast
-WHERE LTRIM(RTRIM(ini)) = @LoginId;";
-
-                    AddParameter(command, "@LoginId", loginId);
-
-                    using DbDataReader reader =
-                        await command.ExecuteReaderAsync();
-
-                    if (!await reader.ReadAsync())
-                    {
-                        TempData["LoginMessage"] =
-                            "User not found. Please login again.";
-
-                        return RedirectToAction("Login");
-                    }
-
-                    dbLoginId =
-                        Convert.ToString(reader["ini"])?.Trim() ?? "";
-
-                    userName =
-                        reader["name"] == DBNull.Value
-                            ? ""
-                            : Convert.ToString(reader["name"])?.Trim() ?? "";
-
-                    marathiName =
-                        reader["mname"] == DBNull.Value
-                            ? ""
-                            : Convert.ToString(reader["mname"])?.Trim() ?? "";
-
-                    authority =
-                        reader["authority"] == DBNull.Value
-                            ? ""
-                            : Convert.ToString(reader["authority"])?.Trim() ?? "";
-
-                    access =
-                        reader["access"] == DBNull.Value
-                            ? ""
-                            : Convert.ToString(reader["access"])?.Trim() ?? "";
-                }
-
-                if (string.IsNullOrWhiteSpace(dbLoginId))
-                {
-                    TempData["LoginMessage"] =
-                        "Invalid Login ID. Please login again.";
-
-                    return RedirectToAction("Login");
-                }
-
-                string organisationLoginKey =
-                    GetOrganisationLoginKey(dbLoginId);
-
-                if (!string.Equals(
-                    organisationLoginKey,
-                    sessionKey,
-                    StringComparison.OrdinalIgnoreCase))
-                {
-                    TempData["LoginMessage"] =
-                        "Organisation or Login ID changed. Please login again.";
-
-                    return RedirectToAction("Login");
-                }
-
-                return await CompleteLogin(
-                    dbLoginId,
-                    userName,
-                    marathiName,
-                    authority,
-                    access,
-                    workingDate,
-                    expectedToken,
-                    connection);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Session takeover failed.");
-
-                TempData["LoginMessage"] =
-                    "Unable to continue. Please login again.";
-
-                return RedirectToAction("Login");
-            }
-            finally
-            {
-                if (shouldClose &&
-                    connection.State == ConnectionState.Open)
-                {
-                    await connection.CloseAsync();
-                }
-            }
+            return RedirectToAction(
+                "Login",
+                new { takeover = true });
         }
 
         // Common login completion method.
@@ -695,6 +613,74 @@ SET [date] = @WorkingDate;";
             return RedirectToAction("Index", "Home");
         }
 
+        // ---- Takeover approval helpers ----
+
+        private void ApproveTakeover(
+            string loginKey,
+            string expectedToken)
+        {
+            HttpContext.Session.SetString(
+                TakeoverApprovedLoginKey,
+                loginKey);
+
+            HttpContext.Session.SetString(
+                TakeoverApprovedTokenKey,
+                expectedToken);
+
+            HttpContext.Session.SetString(
+                TakeoverApprovedExpiryKey,
+                DateTime.UtcNow.AddMinutes(5).ToString("O"));
+        }
+
+        private bool IsTakeoverApprovalActive()
+        {
+            string? token =
+                HttpContext.Session.GetString(TakeoverApprovedTokenKey);
+
+            string? expiryText =
+                HttpContext.Session.GetString(TakeoverApprovedExpiryKey);
+
+            if (string.IsNullOrWhiteSpace(token) ||
+                !DateTime.TryParse(
+                    expiryText,
+                    null,
+                    DateTimeStyles.RoundtripKind,
+                    out DateTime expiryUtc) ||
+                DateTime.UtcNow > expiryUtc)
+            {
+                ClearTakeoverApproval();
+                return false;
+            }
+
+            return true;
+        }
+
+        private bool IsTakeoverApproved(
+            string loginKey,
+            string previousToken)
+        {
+            if (!IsTakeoverApprovalActive())
+            {
+                return false;
+            }
+
+            return string.Equals(
+                       HttpContext.Session.GetString(TakeoverApprovedLoginKey),
+                       loginKey,
+                       StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(
+                       HttpContext.Session.GetString(TakeoverApprovedTokenKey),
+                       previousToken,
+                       StringComparison.Ordinal);
+        }
+
+        private void ClearTakeoverApproval()
+        {
+            HttpContext.Session.Remove(TakeoverApprovedLoginKey);
+            HttpContext.Session.Remove(TakeoverApprovedTokenKey);
+            HttpContext.Session.Remove(TakeoverApprovedExpiryKey);
+        }
+
         private void ClearTakeoverChallenge()
         {
             HttpContext.Session.Remove(TakeoverChallengeKey);
@@ -817,6 +803,10 @@ SET [date] = @WorkingDate;";
         }
 
         // POST: /Account/TransferTab
+        // "Yes, Continue" from a duplicate tab in the SAME browser.
+        // The tab is NOT transferred and Home is NOT opened.
+        // We only remember the approval and send this tab to a clean
+        // Login page. The old tab goes to Login after the new login.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public IActionResult TransferTab(
@@ -867,13 +857,14 @@ SET [date] = @WorkingDate;";
                 });
             }
 
-            bool success = _activeSessions.TransferTab(
-                sessionKey,
-                token,
-                expectedOldTabId,
-                tabId);
+            var activeTab =
+                _activeSessions.GetActiveTab(sessionKey, token);
 
-            if (!success)
+            if (activeTab == null ||
+                !string.Equals(
+                    activeTab.TabId,
+                    expectedOldTabId,
+                    StringComparison.Ordinal))
             {
                 return Conflict(new
                 {
@@ -883,8 +874,11 @@ SET [date] = @WorkingDate;";
                 });
             }
 
+            ApproveTakeover(sessionKey, token);
+
             string redirectUrl =
-                Url.Action("Index", "Home") ?? "/Home/Index";
+                Url.Action("Login", "Account", new { takeover = true })
+                ?? "/Account/Login?takeover=true";
 
             return Json(new
             {

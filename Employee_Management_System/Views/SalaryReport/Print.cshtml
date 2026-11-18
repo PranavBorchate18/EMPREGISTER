@@ -61,6 +61,7 @@
     string toMonthName = ViewBag.ToMonthName as string ?? "";
     int toYear = ViewBag.ToYear is int ty ? ty : DateTime.Now.Year;
     DateTime printDate = ViewBag.PrintDate is DateTime pd ? pd : DateTime.Now;
+    bool isDouble = string.Equals(ViewBag.ReportView as string, "double", StringComparison.OrdinalIgnoreCase);
 
     double totalBasic = Model.Sum(x => x.BasicSalary);
     double totalAllowance = Model.Sum(x => x.TotalAllowance);
@@ -250,9 +251,12 @@
                 font-weight: 600;
             }
 
-        .table-responsive {
+        /* ---------- Report table (fits the page, no horizontal scroll) ---------- */
+        .table-fit {
+            width: 100%;
             border: 1px solid var(--report-border);
             border-radius: 6px;
+            overflow: hidden;
         }
 
         .salary-table {
@@ -260,31 +264,35 @@
             margin: 0;
             color: #1e293b;
             font-size: 11px;
+            border-collapse: collapse;
+            table-layout: auto;
         }
 
             .salary-table th,
             .salary-table td {
-                padding: 8px 9px;
-                border-color: var(--report-border);
-                white-space: nowrap;
+                padding: 6px 7px;
+                border: 1px solid var(--report-border);
                 vertical-align: middle;
+                line-height: 1.25;
             }
 
+            /* Headings wrap into 2-3 lines instead of making the table wider. */
             .salary-table thead th {
                 background: var(--report-navy);
                 color: #fff;
                 text-align: center;
                 font-size: 10px;
                 font-weight: 700;
-                letter-spacing: .15px;
+                letter-spacing: .1px;
+                white-space: normal;
+                word-break: normal;
+                overflow-wrap: break-word;
+                border-color: #3b5a86;
             }
 
-            .salary-table tbody tr:nth-child(even) td {
-                background: #f8fafc;
-            }
-
-            .salary-table tbody tr:hover td {
-                background: #f1f6fc;
+            .salary-table td.amount,
+            .salary-table td.type-cell {
+                white-space: nowrap;
             }
 
             .salary-table .amount {
@@ -299,6 +307,11 @@
 
             .salary-table .employee-name {
                 font-weight: 600;
+                min-width: 90px;
+            }
+
+            .salary-table tbody tr:nth-child(even) td {
+                background: #f8fafc;
             }
 
             .salary-table tfoot td,
@@ -308,6 +321,55 @@
                 font-weight: 800;
                 border-top: 2px solid var(--report-navy);
             }
+
+        /* ---------- Double row layout (Earnings row + Deduction row) ---------- */
+        .salary-double thead tr.head-deduction th {
+            background: #7f1d2d;
+            border-color: #a64b5a;
+        }
+
+        .salary-double tbody.emp-block {
+            border-top: 2px solid var(--report-navy);
+        }
+
+            .salary-double tbody.emp-block tr.row-earnings td {
+                background: #f2f8f1 !important;
+            }
+
+            .salary-double tbody.emp-block tr.row-deduction td {
+                background: #fdf1f1 !important;
+            }
+
+            .salary-double tbody.emp-block td.merged {
+                background: #ffffff !important;
+                text-align: center;
+                font-weight: 700;
+            }
+
+                .salary-double tbody.emp-block td.merged.amount {
+                    text-align: right;
+                }
+
+                .salary-double tbody.emp-block td.merged.employee-name {
+                    text-align: left;
+                }
+
+        .salary-double .type-cell {
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .salary-double tr.row-earnings .type-cell {
+            color: #166534;
+        }
+
+        .salary-double tr.row-deduction .type-cell {
+            color: #991b1b;
+        }
+
+        .salary-double tfoot td.type-cell {
+            text-align: center;
+        }
 
         .no-data {
             padding: 42px 20px;
@@ -410,17 +472,15 @@
                 gap: 5px 8px;
             }
 
-            .salary-table {
-                font-size: 8px;
+            .table-fit {
+                border: 1px solid var(--report-border);
+                border-radius: 0;
             }
 
-                .salary-table th, .salary-table td {
-                    padding: 4px 5px;
-                }
-
-                .salary-table thead th {
-                    font-size: 7px;
-                }
+            .salary-double tbody.emp-block {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
 
             .report-footer {
                 margin-top: 8px;
@@ -461,23 +521,20 @@
 
         /* Printed Report */
         @@media print {
-            .organisation-name
+            .organisation-name {
+                font-size: 18px !important;
+                font-weight: 600 !important;
+            }
 
-        {
-            font-size: 18px !important;
-            font-weight: 600 !important;
-        }
+            .report-title {
+                font-size: 14px !important;
+                font-weight: 600 !important;
+            }
 
-        .report-title {
-            font-size: 14px !important;
-            font-weight: 600 !important;
-        }
-
-        .report-subtitle {
-            font-size: 7px !important;
-            font-weight: 500 !important;
-        }
-
+            .report-subtitle {
+                font-size: 7px !important;
+                font-weight: 500 !important;
+            }
         }
     </style>
 </head>
@@ -538,91 +595,214 @@
             <section>
                 <div class="section-heading">
                     <span><i class="bi bi-people me-1"></i> Employee Salary Details</span>
-                    <span class="count">Total Employees: @Model.Count</span>
+                    <span class="count">Amounts in ₹ &nbsp;|&nbsp; Total Employees: @Model.Count</span>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-bordered salary-table">
-                        <thead>
-                            <tr>
-                                <th>Sr. No.</th>
-                                <th>Emp Code</th>
-                                <th>Employee Name</th>
-                                <th>Grade</th>
-                                <th>Basic</th>
-                                @foreach (var name in allowanceNames)
-                                {
-                                    <th>@name</th>
-                                }
-                                <th>Total Allowance</th>
-                                <th>Gross Salary</th>
-                                @foreach (var name in deductionNames)
-                                {
-                                    <th>@name</th>
-                                }
-                                <th>Total Deduction</th>
-                                <th>Net Salary</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @{
-                                int sr = 1;
-                            }
-                            @foreach (var emp in Model)
-                            {
+                <div class="table-fit" id="tableFit">
+                    @if (!isDouble)
+                    {
+                        <table class="table table-bordered salary-table salary-single" id="salaryTable">
+                            <thead>
                                 <tr>
-                                    <td class="text-center">@sr</td>
-                                    <td class="employee-code">@emp.EmployeeCode</td>
-                                    <td class="employee-name">@emp.EmployeeName</td>
-                                    <td>@(string.IsNullOrWhiteSpace(emp.GradeName) ? "-" : emp.GradeName)</td>
-                                    <td class="amount">₹@emp.BasicSalary.ToString("N2")</td>
+                                    <th>Sr. No.</th>
+                                    <th>Emp Code</th>
+                                    <th>Employee Name</th>
+                                    <th>Grade</th>
+                                    <th>Basic</th>
+                                    @foreach (var name in allowanceNames)
+                                    {
+                                        <th>@name</th>
+                                    }
+                                    <th>Total Allowance</th>
+                                    <th>Gross Salary</th>
+                                    @foreach (var name in deductionNames)
+                                    {
+                                        <th>@name</th>
+                                    }
+                                    <th>Total Deduction</th>
+                                    <th>Net Salary</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{
+                                    int sr = 1;
+                                }
+                                @foreach (var emp in Model)
+                                {
+                                    <tr>
+                                        <td class="text-center">@sr</td>
+                                        <td class="employee-code">@emp.EmployeeCode</td>
+                                        <td class="employee-name">@emp.EmployeeName</td>
+                                        <td>@(string.IsNullOrWhiteSpace(emp.GradeName) ? "-" : emp.GradeName)</td>
+                                        <td class="amount">@emp.BasicSalary.ToString("N2")</td>
+
+                                        @foreach (var name in allowanceNames)
+                                        {
+                                            double value = emp.Allowances.TryGetValue(name, out var amount) ? amount : 0;
+                                            <td class="amount">@value.ToString("N2")</td>
+                                        }
+
+                                        <td class="amount fw-bold">@emp.TotalAllowance.ToString("N2")</td>
+                                        <td class="amount fw-bold">@emp.GrossSalary.ToString("N2")</td>
+
+                                        @foreach (var name in deductionNames)
+                                        {
+                                            double value = emp.Deductions.TryGetValue(name, out var amount) ? amount : 0;
+                                            <td class="amount">@value.ToString("N2")</td>
+                                        }
+
+                                        <td class="amount fw-bold">@emp.TotalDeduction.ToString("N2")</td>
+                                        <td class="amount fw-bold">@emp.NetSalary.ToString("N2")</td>
+                                    </tr>
+                                    sr++;
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr class="branch-total">
+                                    <td colspan="4" class="text-center">@(branchCode == 0 ? "Grand Total" : "Branch Total")</td>
+                                    <td class="amount">@totalBasic.ToString("N2")</td>
 
                                     @foreach (var name in allowanceNames)
                                     {
-                                        double value = emp.Allowances.TryGetValue(name, out var amount) ? amount : 0;
-                                        <td class="amount">₹@value.ToString("N2")</td>
+                                        double total = Model.Sum(x => x.Allowances.TryGetValue(name, out var amount) ? amount : 0);
+                                        <td class="amount">@total.ToString("N2")</td>
                                     }
 
-                                    <td class="amount fw-bold">₹@emp.TotalAllowance.ToString("N2")</td>
-                                    <td class="amount fw-bold">₹@emp.GrossSalary.ToString("N2")</td>
+                                    <td class="amount">@totalAllowance.ToString("N2")</td>
+                                    <td class="amount">@totalGross.ToString("N2")</td>
 
                                     @foreach (var name in deductionNames)
                                     {
-                                        double value = emp.Deductions.TryGetValue(name, out var amount) ? amount : 0;
-                                        <td class="amount">₹@value.ToString("N2")</td>
+                                        double total = Model.Sum(x => x.Deductions.TryGetValue(name, out var amount) ? amount : 0);
+                                        <td class="amount">@total.ToString("N2")</td>
                                     }
 
-                                    <td class="amount fw-bold">₹@emp.TotalDeduction.ToString("N2")</td>
-                                    <td class="amount fw-bold">₹@emp.NetSalary.ToString("N2")</td>
+                                    <td class="amount">@totalDeduction.ToString("N2")</td>
+                                    <td class="amount">@totalNet.ToString("N2")</td>
                                 </tr>
-                                sr++;
+                            </tfoot>
+                        </table>
+                    }
+                    else
+                    {
+                        int compCount = Math.Max(allowanceNames.Count, deductionNames.Count);
+
+                        <table class="table table-bordered salary-table salary-double" id="salaryTable">
+                            <thead>
+                                <tr class="head-earnings">
+                                    <th rowspan="2">Sr. No.</th>
+                                    <th rowspan="2">Emp Code</th>
+                                    <th rowspan="2">Employee Name</th>
+                                    <th rowspan="2">Grade</th>
+                                    <th rowspan="2">Basic</th>
+                                    <th rowspan="2">Gross Salary</th>
+                                    <th rowspan="2">Net Salary</th>
+                                    <th rowspan="2">Type</th>
+                                    <th rowspan="2">Total</th>
+                                    @for (int i = 0; i < compCount; i++)
+                                    {
+                                        <th>@(i<allowanceNames.Count? allowanceNames[i] : "-")</th>
+                                    }
+                                </tr>
+                                <tr class="head-deduction">
+                                    @for (int i = 0; i < compCount; i++)
+                                    {
+                                        <th>@(i<deductionNames.Count? deductionNames[i] : "-")</th>
+                                    }
+                                </tr>
+                            </thead>
+
+                            @{
+                                int dsr = 1;
                             }
-                        </tbody>
-                        <tfoot>
-                            <tr class="branch-total">
-                                <td colspan="4" class="text-center">@(branchCode == 0 ? "Grand Total" : "Branch Total")</td>
-                                <td class="amount">₹@totalBasic.ToString("N2")</td>
+                            @foreach (var emp in Model)
+                            {
+                                <tbody class="emp-block">
+                                    <tr class="row-earnings">
+                                        <td rowspan="2" class="merged">@dsr</td>
+                                        <td rowspan="2" class="merged">@emp.EmployeeCode</td>
+                                        <td rowspan="2" class="merged employee-name">@emp.EmployeeName</td>
+                                        <td rowspan="2" class="merged">@(string.IsNullOrWhiteSpace(emp.GradeName) ? "-" : emp.GradeName)</td>
+                                        <td rowspan="2" class="merged amount">@emp.BasicSalary.ToString("N2")</td>
+                                        <td rowspan="2" class="merged amount">@emp.GrossSalary.ToString("N2")</td>
+                                        <td rowspan="2" class="merged amount">@emp.NetSalary.ToString("N2")</td>
+                                        <td class="type-cell">Earnings</td>
+                                        <td class="amount fw-bold">@emp.TotalAllowance.ToString("N2")</td>
+                                        @for (int i = 0; i < compCount; i++)
+                                        {
+                                            if (i < allowanceNames.Count)
+                                            {
+                                                double value = emp.Allowances.TryGetValue(allowanceNames[i], out var amount) ? amount : 0;
+                                                <td class="amount">@value.ToString("N2")</td>
+                                            }
+                                            else
+                                            {
+                                                <td class="text-center">-</td>
+                                            }
+                                        }
+                                    </tr>
+                                    <tr class="row-deduction">
+                                        <td class="type-cell">Deduction</td>
+                                        <td class="amount fw-bold">@emp.TotalDeduction.ToString("N2")</td>
+                                        @for (int i = 0; i < compCount; i++)
+                                        {
+                                            if (i < deductionNames.Count)
+                                            {
+                                                double value = emp.Deductions.TryGetValue(deductionNames[i], out var amount) ? amount : 0;
+                                                <td class="amount">@value.ToString("N2")</td>
+                                            }
+                                            else
+                                            {
+                                                <td class="text-center">-</td>
+                                            }
+                                        }
+                                    </tr>
+                                </tbody>
+                                dsr++;
+                            }
 
-                                @foreach (var name in allowanceNames)
-                                {
-                                    double total = Model.Sum(x => x.Allowances.TryGetValue(name, out var amount) ? amount : 0);
-                                    <td class="amount">₹@total.ToString("N2")</td>
-                                }
-
-                                <td class="amount">₹@totalAllowance.ToString("N2")</td>
-                                <td class="amount">₹@totalGross.ToString("N2")</td>
-
-                                @foreach (var name in deductionNames)
-                                {
-                                    double total = Model.Sum(x => x.Deductions.TryGetValue(name, out var amount) ? amount : 0);
-                                    <td class="amount">₹@total.ToString("N2")</td>
-                                }
-
-                                <td class="amount">₹@totalDeduction.ToString("N2")</td>
-                                <td class="amount">₹@totalNet.ToString("N2")</td>
-                            </tr>
-                        </tfoot>
-                    </table>
+                            <tfoot>
+                                <tr class="branch-total">
+                                    <td colspan="4" rowspan="2" class="text-center">@(branchCode == 0 ? "Grand Total" : "Branch Total")</td>
+                                    <td rowspan="2" class="amount">@totalBasic.ToString("N2")</td>
+                                    <td rowspan="2" class="amount">@totalGross.ToString("N2")</td>
+                                    <td rowspan="2" class="amount">@totalNet.ToString("N2")</td>
+                                    <td class="type-cell">Earnings</td>
+                                    <td class="amount">@totalAllowance.ToString("N2")</td>
+                                    @for (int i = 0; i < compCount; i++)
+                                    {
+                                        if (i < allowanceNames.Count)
+                                        {
+                                            string nm = allowanceNames[i];
+                                            double total = Model.Sum(x => x.Allowances.TryGetValue(nm, out var amount) ? amount : 0);
+                                            <td class="amount">@total.ToString("N2")</td>
+                                        }
+                                        else
+                                        {
+                                            <td class="text-center">-</td>
+                                        }
+                                    }
+                                </tr>
+                                <tr class="branch-total">
+                                    <td class="type-cell">Deduction</td>
+                                    <td class="amount">@totalDeduction.ToString("N2")</td>
+                                    @for (int i = 0; i < compCount; i++)
+                                    {
+                                        if (i < deductionNames.Count)
+                                        {
+                                            string nm = deductionNames[i];
+                                            double total = Model.Sum(x => x.Deductions.TryGetValue(nm, out var amount) ? amount : 0);
+                                            <td class="amount">@total.ToString("N2")</td>
+                                        }
+                                        else
+                                        {
+                                            <td class="text-center">-</td>
+                                        }
+                                    }
+                                </tr>
+                            </tfoot>
+                        </table>
+                    }
                 </div>
             </section>
         }
@@ -632,5 +812,66 @@
             <span>Generated from Employee Management System</span>
         </footer>
     </main>
+
+    <script>
+        // Fit the whole table inside the page width (screen and print),
+        // so no column is cut off and no horizontal scroll bar is needed.
+        (function () {
+            const wrap = document.getElementById("tableFit");
+            const table = document.getElementById("salaryTable");
+
+            if (!wrap || !table) {
+                return;
+            }
+
+            // A4 landscape (297mm) minus 2 x 8mm page margin, at 96 dpi.
+            const PRINT_WIDTH = 1055;
+            const MIN_ZOOM = 0.4;
+
+            function fit(targetWidth) {
+                table.style.zoom = "1";
+                table.style.width = "100%";
+
+                const natural = table.scrollWidth;
+
+                if (natural > targetWidth + 1) {
+                    const zoom = Math.max(targetWidth / natural, MIN_ZOOM);
+                    table.style.width = natural + "px";
+                    table.style.zoom = zoom.toFixed(4);
+                } else {
+                    table.style.width = "100%";
+                    table.style.zoom = "1";
+                }
+            }
+
+            function fitScreen() {
+                wrap.style.width = "";
+                fit(wrap.clientWidth);
+            }
+
+            function fitPrint() {
+                wrap.style.width = PRINT_WIDTH + "px";
+                fit(PRINT_WIDTH);
+            }
+
+            window.addEventListener("load", fitScreen);
+            window.addEventListener("resize", fitScreen);
+            window.addEventListener("beforeprint", fitPrint);
+            window.addEventListener("afterprint", fitScreen);
+
+            if (window.matchMedia) {
+                const mq = window.matchMedia("print");
+                const onChange = function (e) {
+                    if (e.matches) { fitPrint(); } else { fitScreen(); }
+                };
+
+                if (mq.addEventListener) {
+                    mq.addEventListener("change", onChange);
+                } else if (mq.addListener) {
+                    mq.addListener(onChange);
+                }
+            }
+        })();
+    </script>
 </body>
 </html>

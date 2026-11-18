@@ -192,9 +192,9 @@
     }
 
     /* Single View history:
-                                                                                                                       Sr. / Employee Code / Employee Name = blank
-                                                                                                                       Grade = Month / Year
-                                                                                                                       remaining values stay under their matching columns */
+                                                                                                                           Sr. / Employee Code / Employee Name = blank
+                                                                                                                           Grade = Month / Year
+                                                                                                                           remaining values stay under their matching columns */
     .history-table .history-blank {
         background: #f8f9fa !important;
     }
@@ -252,8 +252,8 @@
 
 
     /* =====================================================
-           PROFESSIONAL BRANCH SUMMARY - FIXED ALIGNMENT
-           ===================================================== */
+               PROFESSIONAL BRANCH SUMMARY - FIXED ALIGNMENT
+               ===================================================== */
     .branch-row {
         margin-bottom: 8px;
     }
@@ -1342,13 +1342,21 @@
                 return;
             }
 
+            // Print in the SAME layout that is selected in "Report View"
+            // (single = one row per employee, double = Earnings + Deduction rows).
+            const reportView =
+                $('input[name=ReportView]:checked').val() === 'double'
+                    ? 'double'
+                    : 'single';
+
             let url='@Url.Action("Print", "SalaryReport")'
                 +'?fromYear='+fy
                 +'&fromMonth='+fm
                 +'&toYear='+ty
                 +'&toMonth='+tm
                 +'&branchCode='+bc
-                +'&employeeType='+encodeURIComponent($('#EmployeeType').val());
+                +'&employeeType='+encodeURIComponent($('#EmployeeType').val())
+                +'&reportView='+reportView;
 
             // Send only the columns hidden for THIS branch.
             const hiddenAllowanceNames =

@@ -518,7 +518,8 @@ ORDER BY p.code;";
             int branchCode,
             int employeeType = 0,
             List<string>? hiddenAllowanceNames = null,
-            List<string>? hiddenDeductionNames = null)
+            List<string>? hiddenDeductionNames = null,
+            string reportView = "single")
         {
             if (!IsLoggedIn())
                 return RedirectToAction("Login", "Account");
@@ -736,6 +737,12 @@ ORDER BY p.code;";
                 ViewBag.AllowanceNames = printableAllowanceNames;
                 ViewBag.DeductionNames = printableDeductionNames;
                 ViewBag.PrintDate = DateTime.Now;
+
+                // "single" = one row per employee, "double" = Earnings row + Deduction row.
+                ViewBag.ReportView =
+                    string.Equals(reportView, "double", StringComparison.OrdinalIgnoreCase)
+                        ? "double"
+                        : "single";
 
                 return View("Print", employees);
             }
