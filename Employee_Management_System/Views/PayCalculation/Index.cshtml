@@ -149,6 +149,16 @@
                         }
                     </select>
 
+                    <label class="form-label fw-bold mt-3">
+                        Selected Type <span class="text-danger">*</span>
+                    </label>
+                    <select id="SelectedType" class="form-select">
+                        <option value="1" selected="@(Model.SelectedType == 1)">Monthly Salary</option>
+                        <option value="2" selected="@(Model.SelectedType == 2)">Bonus</option>
+                        <option value="3" selected="@(Model.SelectedType == 3)">Additional Pay</option>
+                        <option value="4" selected="@(Model.SelectedType == 4)">Arrears</option>
+                    </select>
+
                     <div class="row align-items-center mt-3">
                         <div class="col-md-4">
                             <label class="form-label fw-bold mb-0">Professional Tax</label>

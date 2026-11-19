@@ -26,6 +26,7 @@ namespace Employee_Management_System.Controllers
             {
                 SelectedYear = DateTime.Now.Year,
                 SelectedMonth = DateTime.Now.Month,
+                SelectedType = 1,
                 ProfessionalTax = professionalTax,
                 Branches = await LoadBranches(DateTime.Now.Year, DateTime.Now.Month)
             });
@@ -173,13 +174,13 @@ ORDER BY TRY_CONVERT(INT,b.code);";
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetPayCalculation(int year, int month, int branchCode)
+        public async Task<IActionResult> GetPayCalculation(int year, int month, int branchCode, int payType = 1)
         {
             if (!IsLoggedIn())
                 return Json(new { success = false, sessionExpired = true, message = "Login session expired." });
 
-            if (year < 1900 || month < 1 || month > 12 || branchCode <= 0)
-                return Json(new { success = false, message = "Please select valid Year, Month and Branch." });
+            if (year < 1900 || year > 9999 || month < 1 || month > 12 || branchCode <= 0 || !IsValidPayType(payType))
+                return Json(new { success = false, message = "Please select valid Year, Month, Pay Type and Branch." });
 
             DateTime monthStart = new DateTime(year, month, 1);
             DateTime monthEnd = monthStart.AddMonths(1).AddDays(-1);
@@ -227,12 +228,14 @@ LEFT JOIN dbo.paytrn t
   ON TRY_CONVERT(INT,t.code)=TRY_CONVERT(INT,p.code)
  AND TRY_CONVERT(INT,t.[year])=@Year
  AND TRY_CONVERT(INT,t.[month])=@Month
+ AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
 WHERE TRY_CONVERT(INT,p.brnc_code)=@BranchCode
   AND ISNULL(TRY_CONVERT(INT,p.[type]), 0) NOT IN (8, 9, 10)
 ORDER BY p.code;";
                     AddParameter(command, "@BranchCode", branchCode);
                     AddParameter(command, "@Year", year);
                     AddParameter(command, "@Month", month);
+                    AddParameter(command, "@PayType", payType);
                     using var reader = await command.ExecuteReaderAsync();
                     while (await reader.ReadAsync())
                     {
@@ -266,7 +269,7 @@ ORDER BY p.code;";
                     {
                         // Saved month: show the exact payroll already stored by Salary Report/Pay Calculation.
                         // Basic comes from dbo.paytrn; individual allowance/deduction values come from dbo.paytrnft.
-                        await LoadSavedPayTrnFtValues(connection, employee, year, month);
+                        await LoadSavedPayTrnFtValues(connection, employee, year, month, payType);
 
                         // Current approved WPL determines Basic BEFORE dependent allowances/PF.
                         ApplyWithoutPayLeave(employee,
@@ -330,6 +333,7 @@ ORDER BY p.code;";
                 return Json(new
                 {
                     success = true,
+                    payType,
                     count = employees.Count,
                     allowanceNames,
                     deductionNames,
@@ -349,11 +353,11 @@ ORDER BY p.code;";
 
         // Check only the branches selected by the administrator.
         [HttpGet]
-        public async Task<IActionResult> CheckPayrollMonth(int year, int month, string branchCodes)
+        public async Task<IActionResult> CheckPayrollMonth(int year, int month, string branchCodes, int payType = 1)
         {
             if (!IsLoggedIn()) return Json(new { success = false, sessionExpired = true });
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes))
-                return Json(new { success = false, message = "Select a valid year, month and at least one branch." });
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !IsValidPayType(payType))
+                return Json(new { success = false, message = "Select a valid year, month, Pay Type and at least one branch." });
 
             var connection = _context.Database.GetDbConnection();
             bool close = connection.State != ConnectionState.Open;
@@ -365,18 +369,22 @@ ORDER BY p.code;";
     (SELECT COUNT(1) FROM dbo.paytrn t
      INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
      WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+       AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
        AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','))) AS HeaderCount,
     (SELECT COUNT(1) FROM dbo.paytrnft ft
      INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,ft.empl)
      WHERE TRY_CONVERT(INT,ft.[year])=@Year AND TRY_CONVERT(INT,ft.[month])=@Month
+       AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
        AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','))) AS DetailCount,
     (SELECT COUNT(1) FROM dbo.paytrn t
      INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
      WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+       AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
        AND UPPER(LTRIM(RTRIM(ISNULL(t.POST_FLAG,''))))='Y'
        AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','))) AS PostedCount;";
                 AddParameter(cmd, "@Year", year);
                 AddParameter(cmd, "@Month", month);
+                AddParameter(cmd, "@PayType", payType);
                 AddParameter(cmd, "@Branches", string.Join(",", codes));
                 using var reader = await cmd.ExecuteReaderAsync();
                 await reader.ReadAsync();
@@ -410,14 +418,16 @@ ORDER BY p.code;";
             return codes.Count > 0;
         }
 
-        // Atomic deletion limited to the selected year, month and branch codes.
+        private static bool IsValidPayType(int payType) => payType >= 1 && payType <= 4;
+
+        // Atomic deletion limited to the selected year, month, branch codes and Pay Type.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RecalculatePayrollMonth(int year, int month, string branchCodes)
+        public async Task<IActionResult> RecalculatePayrollMonth(int year, int month, string branchCodes, int payType = 1)
         {
             if (!IsLoggedIn()) return Json(new { success = false, sessionExpired = true });
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes))
-                return Json(new { success = false, message = "Invalid year, month or branch selection." });
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !IsValidPayType(payType))
+                return Json(new { success = false, message = "Invalid year, month, Pay Type or branch selection." });
 
             var connection = _context.Database.GetDbConnection();
             bool close = connection.State != ConnectionState.Open;
@@ -433,10 +443,12 @@ ORDER BY p.code;";
 FROM dbo.paytrn t
 INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
 WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
   AND UPPER(LTRIM(RTRIM(ISNULL(t.POST_FLAG,''))))='Y'
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                     AddParameter(postedCheck, "@Year", year);
                     AddParameter(postedCheck, "@Month", month);
+                    AddParameter(postedCheck, "@PayType", payType);
                     AddParameter(postedCheck, "@Branches", string.Join(",", codes));
                     int postedCount = Convert.ToInt32(await postedCheck.ExecuteScalarAsync() ?? 0);
                     if (postedCount > 0)
@@ -456,9 +468,11 @@ WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
                     cmd.CommandText = @"DELETE ft FROM dbo.paytrnft ft
 INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,ft.empl)
 WHERE TRY_CONVERT(INT,ft.[year])=@Year AND TRY_CONVERT(INT,ft.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                     AddParameter(cmd, "@Year", year);
                     AddParameter(cmd, "@Month", month);
+                    AddParameter(cmd, "@PayType", payType);
                     AddParameter(cmd, "@Branches", string.Join(",", codes));
                     deletedDetails = await cmd.ExecuteNonQueryAsync();
                 }
@@ -469,9 +483,11 @@ WHERE TRY_CONVERT(INT,ft.[year])=@Year AND TRY_CONVERT(INT,ft.[month])=@Month
                     cmd.CommandText = @"DELETE t FROM dbo.paytrn t
 INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
 WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                     AddParameter(cmd, "@Year", year);
                     AddParameter(cmd, "@Month", month);
+                    AddParameter(cmd, "@PayType", payType);
                     AddParameter(cmd, "@Branches", string.Join(",", codes));
                     deletedHeaders = await cmd.ExecuteNonQueryAsync();
                 }
@@ -498,13 +514,13 @@ WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SavePayCalculation(int year, int month, string branchCodes, bool forceSave = false, string? overrides = null)
+        public async Task<IActionResult> SavePayCalculation(int year, int month, string branchCodes, int payType = 1, bool forceSave = false, string? overrides = null)
         {
             if (!IsLoggedIn())
                 return Json(new { success = false, sessionExpired = true, message = "Login session expired." });
 
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var selectedCodes))
-                return Json(new { success = false, message = "Please select valid Year, Month and Branch." });
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var selectedCodes) || !IsValidPayType(payType))
+                return Json(new { success = false, message = "Please select valid Year, Month, Pay Type and Branch." });
 
             string selectedBranches = string.Join(",", selectedCodes);
             var employeeBranches = new Dictionary<int, int>();
@@ -524,10 +540,12 @@ WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
 FROM dbo.paytrn t
 INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
 WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
   AND UPPER(LTRIM(RTRIM(ISNULL(t.POST_FLAG,''))))='Y'
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                     AddParameter(postedCheck, "@Year", year);
                     AddParameter(postedCheck, "@Month", month);
+                    AddParameter(postedCheck, "@PayType", payType);
                     AddParameter(postedCheck, "@Branches", selectedBranches);
                     int postedCount = Convert.ToInt32(await postedCheck.ExecuteScalarAsync() ?? 0);
                     if (postedCount > 0)
@@ -545,13 +563,16 @@ SELECT
     (SELECT COUNT(1) FROM dbo.paytrn t
      INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
      WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+       AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
        AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,',')))
   + (SELECT COUNT(1) FROM dbo.paytrnft ft
      INNER JOIN dbo.PayMast p ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,ft.empl)
      WHERE TRY_CONVERT(INT,ft.[year])=@Year AND TRY_CONVERT(INT,ft.[month])=@Month
+       AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
        AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,',')));";
                     AddParameter(duplicateCommand, "@Year", year);
                     AddParameter(duplicateCommand, "@Month", month);
+                    AddParameter(duplicateCommand, "@PayType", payType);
                     AddParameter(duplicateCommand, "@Branches", selectedBranches);
 
                     int existingCount = Convert.ToInt32(await duplicateCommand.ExecuteScalarAsync() ?? 0);
@@ -674,9 +695,11 @@ INNER JOIN dbo.PayMast p
     ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,ft.empl)
 WHERE TRY_CONVERT(INT,ft.[year])=@Year
   AND TRY_CONVERT(INT,ft.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                         AddParameter(deleteFootCommand, "@Year", year);
                         AddParameter(deleteFootCommand, "@Month", month);
+                        AddParameter(deleteFootCommand, "@PayType", payType);
                         AddParameter(deleteFootCommand, "@Branches", selectedBranches);
                         await deleteFootCommand.ExecuteNonQueryAsync();
                     }
@@ -691,9 +714,11 @@ INNER JOIN dbo.PayMast p
     ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
 WHERE TRY_CONVERT(INT,t.[year])=@Year
   AND TRY_CONVERT(INT,t.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,p.brnc_code) IN (SELECT TRY_CONVERT(INT,value) FROM STRING_SPLIT(@Branches,','));";
                         AddParameter(deletePayCommand, "@Year", year);
                         AddParameter(deletePayCommand, "@Month", month);
+                        AddParameter(deletePayCommand, "@PayType", payType);
                         AddParameter(deletePayCommand, "@Branches", selectedBranches);
                         await deletePayCommand.ExecuteNonQueryAsync();
                     }
@@ -725,13 +750,13 @@ INSERT INTO dbo.paytrn
 (
     [year],[month],[code],[type],[basic],[da],[hra],[grad],[brnc],
     [tot_allw],[tot_dedu],[issue_date],[post],[orgn_basic],[days],
-    [index],[Bank_PF],[POST_FLAG],[basic_org],[da_org],[hra_org]
+    [index],[Bank_PF],[POST_FLAG],[basic_org],[da_org],[hra_org],[Pay_type]
 )
 VALUES
 (
     @Year,@Month,@Code,@Type,@Basic,@DA,@HRA,@Grad,@Branch,
     @TotalAllowance,@TotalDeduction,@IssueDate,NULL,@OriginalBasic,@Days,
-    0,0,'N',NULL,NULL,NULL
+    0,0,'N',NULL,NULL,NULL,@PayType
 );";
 
                     AddParameter(insertCommand, "@Year", year);
@@ -748,14 +773,15 @@ VALUES
                     AddParameter(insertCommand, "@IssueDate", monthEnd);
                     AddParameter(insertCommand, "@OriginalBasic", employee.OriginalBasicSalary);
                     AddParameter(insertCommand, "@Days", Math.Max(0, daysInMonth - employee.WithoutPayLeaveDays));
+                    AddParameter(insertCommand, "@PayType", payType);
 
                     await insertCommand.ExecuteNonQueryAsync();
 
                     // Save allowance/deduction details in dbo.paytrnft.
-                    await SavePayTrnFoot(connection, transaction, year, month, employee, employeeType, monthStart, monthEnd);
+                    await SavePayTrnFoot(connection, transaction, year, month, employee, employeeType, monthStart, monthEnd, payType);
 
                     // Edited Adv / Loan / TDS must reach dbo.paytrnft even when not assigned in payfoot.
-                    await SaveOverriddenDeductionRows(connection, transaction, year, month, employee, employeeType, manualOverrides);
+                    await SaveOverriddenDeductionRows(connection, transaction, year, month, employee, employeeType, manualOverrides, payType);
                 }
 
                 await transaction.CommitAsync();
@@ -832,7 +858,7 @@ VALUES
         }
 
         private static void ApplyManualOverrides(EmployeeSalaryRowViewModel employee,
-            Dictionary<int, Dictionary<string, double>> all)
+            Dictionary<int, Dictionary<string, double>> all, int payType = 1)
         {
             if (!all.TryGetValue(employee.EmployeeCode, out var edits)) return;
             foreach (var edit in edits)
@@ -845,7 +871,7 @@ VALUES
 
         private async Task SaveOverriddenDeductionRows(DbConnection connection, DbTransaction transaction,
             int year, int month, EmployeeSalaryRowViewModel employee, int employeeType,
-            Dictionary<int, Dictionary<string, double>> all)
+            Dictionary<int, Dictionary<string, double>> all, int payType = 1)
         {
             if (!all.TryGetValue(employee.EmployeeCode, out var edits)) return;
 
@@ -872,7 +898,7 @@ ORDER BY TRY_CONVERT(INT,code);";
 
                 // InsertPayTrnFootRow is an upsert, so this safely updates an existing row.
                 await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode,
-                    2, employeeType, componentCode.Value, FindComponentAmount(employee.Deductions, spec.Aliases));
+                    2, employeeType, componentCode.Value, FindComponentAmount(employee.Deductions, spec.Aliases), payType);
             }
         }
 
@@ -901,6 +927,7 @@ ORDER BY TRY_CONVERT(INT,code);";
  FROM dbo.PayMast p
  INNER JOIN dbo.paytrn t ON TRY_CONVERT(INT,t.code)=TRY_CONVERT(INT,p.code)
   AND TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)=1
  LEFT JOIN dbo.gradmast g ON TRY_CONVERT(INT,g.code)=TRY_CONVERT(INT,p.grad_Code)
  WHERE TRY_CONVERT(INT,p.code)=@EmployeeCode;";
                     AddParameter(cmd, "@EmployeeCode", employeeCode);
@@ -951,7 +978,7 @@ ORDER BY TRY_CONVERT(INT,code);";
  basic=@Basic, orgn_basic=@OriginalBasic, [days]=@Days,
  da=@DA, hra=@HRA, tot_allw=@Allowance, tot_dedu=@Deduction
  WHERE TRY_CONVERT(INT,code)=@Code AND TRY_CONVERT(INT,[year])=@Year
- AND TRY_CONVERT(INT,[month])=@Month;";
+ AND TRY_CONVERT(INT,[month])=@Month AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=1;";
                     AddParameter(update, "@Basic", Money(employee.BasicSalary));
                     AddParameter(update, "@OriginalBasic", employee.OriginalBasicSalary);
                     AddParameter(update, "@Days", Math.Max(0, DateTime.DaysInMonth(year, month) - employee.WithoutPayLeaveDays));
@@ -969,14 +996,14 @@ ORDER BY TRY_CONVERT(INT,code);";
                 {
                     delete.Transaction = transaction;
                     delete.CommandText = @"DELETE FROM dbo.paytrnft WHERE TRY_CONVERT(INT,empl)=@Code
- AND TRY_CONVERT(INT,[year])=@Year AND TRY_CONVERT(INT,[month])=@Month;";
+ AND TRY_CONVERT(INT,[year])=@Year AND TRY_CONVERT(INT,[month])=@Month AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=1;";
                     AddParameter(delete, "@Code", employeeCode);
                     AddParameter(delete, "@Year", year);
                     AddParameter(delete, "@Month", month);
                     await delete.ExecuteNonQueryAsync();
                 }
                 await SavePayTrnFoot(connection, transaction, year, month,
-                    employee, employee.EmployeeType, start, end);
+                    employee, employee.EmployeeType, start, end, 1);
                 await transaction.CommitAsync();
                 return true;
             }
@@ -998,7 +1025,7 @@ ORDER BY TRY_CONVERT(INT,code);";
         // Load exact saved monthly allowance/deduction values from dbo.paytrnft.
         // This is used only when dbo.paytrn already contains the selected Employee + Year + Month.
         private async Task LoadSavedPayTrnFtValues(
-            DbConnection connection, EmployeeSalaryRowViewModel employee, int year, int month)
+            DbConnection connection, EmployeeSalaryRowViewModel employee, int year, int month, int payType = 1)
         {
             using (var cmd = connection.CreateCommand())
             {
@@ -1011,11 +1038,13 @@ INNER JOIN dbo.allwmast am
 WHERE TRY_CONVERT(INT,ft.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,ft.[year])=@Year
   AND TRY_CONVERT(INT,ft.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,ft.flag)=1
 GROUP BY LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(am.short_name)),''),am.name)));";
                 AddParameter(cmd, "@EmployeeCode", employee.EmployeeCode);
                 AddParameter(cmd, "@Year", year);
                 AddParameter(cmd, "@Month", month);
+                AddParameter(cmd, "@PayType", payType);
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
                 {
@@ -1035,11 +1064,13 @@ INNER JOIN dbo.dedumast dm
 WHERE TRY_CONVERT(INT,ft.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,ft.[year])=@Year
   AND TRY_CONVERT(INT,ft.[month])=@Month
+  AND ISNULL(TRY_CONVERT(INT,ft.[Pay_type]),1)=@PayType
   AND TRY_CONVERT(INT,ft.flag)=2
 GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
                 AddParameter(cmd, "@EmployeeCode", employee.EmployeeCode);
                 AddParameter(cmd, "@Year", year);
                 AddParameter(cmd, "@Month", month);
+                AddParameter(cmd, "@PayType", payType);
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
                 {
@@ -1190,7 +1221,7 @@ ORDER BY pf.[date] DESC, pf.Entry_Date DESC;";
         }
 
         private async Task SavePayTrnFoot(DbConnection connection, DbTransaction transaction, int year, int month,
-            EmployeeSalaryRowViewModel employee, int employeeType, DateTime monthStart, DateTime monthEnd)
+            EmployeeSalaryRowViewModel employee, int employeeType, DateTime monthStart, DateTime monthEnd, int payType = 1)
         {
             // ----------------------------------------------------------
             // Save allowance details.
@@ -1301,7 +1332,7 @@ ORDER BY q.ComponentCode;";
                         1,
                         employeeType,
                         row.Code,
-                        row.Amount);
+                        row.Amount, payType);
                 }
             }
 
@@ -1332,7 +1363,7 @@ ORDER BY TRY_CONVERT(INT,pf.allw_dedu);";
                     }
                 foreach (var row in rows)
                     if (row.Code != 5 && !row.Name.Equals("PROFESSIONAL TAX", StringComparison.OrdinalIgnoreCase))
-                        await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode, 2, employeeType, row.Code, row.Amount);
+                        await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode, 2, employeeType, row.Code, row.Amount, payType);
             }
 
 
@@ -1362,15 +1393,16 @@ WHERE TRY_CONVERT(INT,df.grad_code)=@Grade
                     check.Transaction = transaction;
                     check.CommandText = @"SELECT COUNT(1) FROM dbo.paytrnft
 WHERE [year]=@Year AND [month]=@Month AND empl=@Employee
-AND flag=2 AND allw_dedu_code=@Code;";
+AND flag=2 AND allw_dedu_code=@Code AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=@PayType;";
                     AddParameter(check, "@Year", year);
                     AddParameter(check, "@Month", month);
                     AddParameter(check, "@Employee", employee.EmployeeCode);
                     AddParameter(check, "@Code", row.Code);
+                    AddParameter(check, "@PayType", payType);
                     if (Convert.ToInt32(await check.ExecuteScalarAsync() ?? 0) == 0)
                         await InsertPayTrnFootRow(connection, transaction, year, month,
                             employee.EmployeeCode, 2, employeeType, row.Code,
-                            FindComponentAmount(employee.Deductions, row.Name));
+                            FindComponentAmount(employee.Deductions, row.Name), payType);
                 }
             }
 
@@ -1391,13 +1423,14 @@ ORDER BY TRY_CONVERT(INT,code);";
                 using var check = connection.CreateCommand();
                 check.Transaction = transaction;
                 check.CommandText = @"SELECT COUNT(1) FROM dbo.paytrnft
-WHERE [year]=@Year AND [month]=@Month AND empl=@Employee AND flag=2 AND allw_dedu_code=@Code;";
+WHERE [year]=@Year AND [month]=@Month AND empl=@Employee AND flag=2 AND allw_dedu_code=@Code AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=@PayType;";
                 AddParameter(check, "@Year", year);
                 AddParameter(check, "@Month", month);
                 AddParameter(check, "@Employee", employee.EmployeeCode);
                 AddParameter(check, "@Code", pfCode.Value);
+                AddParameter(check, "@PayType", payType);
                 if (Convert.ToInt32(await check.ExecuteScalarAsync() ?? 0) == 0)
-                    await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode, 2, employeeType, pfCode.Value, employee.ProvidentFund);
+                    await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode, 2, employeeType, pfCode.Value, employee.ProvidentFund, payType);
             }
 
             // Save the exact Professional Tax amount already calculated above.
@@ -1428,35 +1461,39 @@ WHERE UPPER(LTRIM(RTRIM(ISNULL(name,''))))='PROFESSIONAL TAX' ORDER BY TRY_CONVE
                 using var ptCheck = connection.CreateCommand();
                 ptCheck.Transaction = transaction;
                 ptCheck.CommandText = @"SELECT COUNT(1) FROM dbo.paytrnft WHERE [year]=@Year
- AND [month]=@Month AND empl=@Employee AND flag=2 AND allw_dedu_code=@Code;";
+ AND [month]=@Month AND empl=@Employee AND flag=2 AND allw_dedu_code=@Code
+ AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=@PayType;";
                 AddParameter(ptCheck, "@Year", year);
                 AddParameter(ptCheck, "@Month", month);
                 AddParameter(ptCheck, "@Employee", employee.EmployeeCode);
                 AddParameter(ptCheck, "@Code", ptCode.Value);
+                AddParameter(ptCheck, "@PayType", payType);
                 if (Convert.ToInt32(await ptCheck.ExecuteScalarAsync() ?? 0) == 0)
                     await InsertPayTrnFootRow(connection, transaction, year, month,
-                        employee.EmployeeCode, 2, employeeType, ptCode.Value, professionalTaxAmount);
+                        employee.EmployeeCode, 2, employeeType, ptCode.Value, professionalTaxAmount, payType);
             }
         }
 
         private async Task InsertPayTrnFootRow(DbConnection connection, DbTransaction transaction, int year, int month,
-            int employeeCode, int flag, int employeeType, int componentCode, double amount)
+            int employeeCode, int flag, int employeeType, int componentCode, double amount, int payType = 1)
         {
             using var cmd = connection.CreateCommand();
             cmd.Transaction = transaction;
             cmd.CommandText = @"
 IF EXISTS (SELECT 1 FROM dbo.paytrnft WITH (UPDLOCK, HOLDLOCK)
            WHERE [year]=@Year AND [month]=@Month AND empl=@EmployeeCode
-             AND flag=@Flag AND [type]=@Type AND allw_dedu_code=@ComponentCode)
+             AND flag=@Flag AND [type]=@Type AND allw_dedu_code=@ComponentCode
+             AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=@PayType)
 BEGIN
     UPDATE dbo.paytrnft SET amt=@Amount, amt_org=@Amount, Entry_Date=GETDATE()
     WHERE [year]=@Year AND [month]=@Month AND empl=@EmployeeCode
-      AND flag=@Flag AND [type]=@Type AND allw_dedu_code=@ComponentCode;
+      AND flag=@Flag AND [type]=@Type AND allw_dedu_code=@ComponentCode
+      AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1)=@PayType;
 END
 ELSE
 BEGIN
-    INSERT INTO dbo.paytrnft ([year],[month],[empl],[flag],[type],[allw_dedu_code],[amt],[amt_org],[Entry_Date])
-    VALUES (@Year,@Month,@EmployeeCode,@Flag,@Type,@ComponentCode,@Amount,@Amount,GETDATE());
+    INSERT INTO dbo.paytrnft ([year],[month],[empl],[flag],[type],[allw_dedu_code],[amt],[amt_org],[Entry_Date],[Pay_type])
+    VALUES (@Year,@Month,@EmployeeCode,@Flag,@Type,@ComponentCode,@Amount,@Amount,GETDATE(),@PayType);
 END";
             AddParameter(cmd, "@Year", year);
             AddParameter(cmd, "@Month", month);
@@ -1465,6 +1502,7 @@ END";
             AddParameter(cmd, "@Type", employeeType);
             AddParameter(cmd, "@ComponentCode", componentCode);
             AddParameter(cmd, "@Amount", Money(amount));
+            AddParameter(cmd, "@PayType", payType);
             await cmd.ExecuteNonQueryAsync();
         }
 
