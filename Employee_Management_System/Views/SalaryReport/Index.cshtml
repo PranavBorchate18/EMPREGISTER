@@ -192,9 +192,9 @@
     }
 
     /* Single View history:
-                                                                                                                           Sr. / Employee Code / Employee Name = blank
-                                                                                                                           Grade = Month / Year
-                                                                                                                           remaining values stay under their matching columns */
+                                                                                                                               Sr. / Employee Code / Employee Name = blank
+                                                                                                                               Grade = Month / Year
+                                                                                                                               remaining values stay under their matching columns */
     .history-table .history-blank {
         background: #f8f9fa !important;
     }
@@ -252,8 +252,8 @@
 
 
     /* =====================================================
-               PROFESSIONAL BRANCH SUMMARY - FIXED ALIGNMENT
-               ===================================================== */
+                   PROFESSIONAL BRANCH SUMMARY - FIXED ALIGNMENT
+                   ===================================================== */
     .branch-row {
         margin-bottom: 8px;
     }
@@ -872,6 +872,26 @@
             </button>
         </div>
     </div>
+
+
+
+    @* ===== ALL BRANCHES SALARY REPORT (Print / Excel) ===== *@
+    <div class="card shadow-sm mb-4" id="allBranchesReportCard">
+        <div class="card-body d-flex justify-content-between align-items-center gap-3 flex-wrap">
+            <div>
+                <strong class="text-primary"><i class="bi bi-file-earmark-text me-1"></i> Salary Report</strong>
+                <div class="text-muted small">All branches - all employees of the selected period (data from dbo.paytrn).</div>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" id="allBranchesPrintBtn" class="btn btn-primary">
+                    <i class="bi bi-printer me-1"></i> Print
+                </button>
+                <button type="button" id="allBranchesExcelBtn" class="btn btn-success">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                </button>
+            </div>
+        </div>
+    </div>
 </div>
 @section Scripts {
     <script>
@@ -1451,7 +1471,68 @@
             });
         });
 
+        // ===== ALL BRANCHES: Print / Excel (branchCode = 0 => every employee in dbo.paytrn for the period) =====
+        function buildAllBranchesUrl(action, extra) {
+            const fm = +$('#FromMonth').val(), fy = +$('#FromYear').val(),
+                  tm = +$('#ToMonth').val(),   ty = +$('#ToYear').val();
+
+            if (new Date(fy, fm - 1, 1) > new Date(ty, tm - 1, 1)) {
+                alert('From Month cannot be after To Month.');
+                return null;
+            }
+
+            return (action === 'Print' ? '@Url.Action("Print", "SalaryReport")' : '@Url.Action("ExportExcel", "SalaryReport")')
+                + '?fromYear=' + fy
+                + '&fromMonth=' + fm
+                + '&toYear=' + ty
+                + '&toMonth=' + tm
+                + '&branchCode=0'
+                + '&employeeType=' + encodeURIComponent($('#EmployeeType').val())
+                + (extra || '');
+        }
+
+        $('#allBranchesPrintBtn').on('click', function () {
+            const reportView = $('input[name=ReportView]:checked').val() === 'double' ? 'double' : 'single';
+            const url = buildAllBranchesUrl('Print', '&reportView=' + reportView);
+            if (url) window.open(url, '_blank');
+        });
+
+        $('#allBranchesExcelBtn').on('click', function () {
+            const url = buildAllBranchesUrl('Excel');
+            if (url) window.location.href = url;
+        });
+
         updateSaveFinalPayListButton();
+                // ===== ALL BRANCHES: Print / Excel (branchCode = 0 => every employee in dbo.paytrn for the period) =====
+        function buildAllBranchesUrl(action, extra) {
+            const fm = +$('#FromMonth').val(), fy = +$('#FromYear').val(),
+                  tm = +$('#ToMonth').val(),   ty = +$('#ToYear').val();
+
+            if (new Date(fy, fm - 1, 1) > new Date(ty, tm - 1, 1)) {
+                alert('From Month cannot be after To Month.');
+                return null;
+            }
+
+            return (action === 'Print' ? '@Url.Action("Print", "SalaryReport")' : '@Url.Action("ExportExcel", "SalaryReport")')
+                + '?fromYear=' + fy
+                + '&fromMonth=' + fm
+                + '&toYear=' + ty
+                + '&toMonth=' + tm
+                + '&branchCode=0'
+                + '&employeeType=' + encodeURIComponent($('#EmployeeType').val())
+                + (extra || '');
+        }
+
+        $('#allBranchesPrintBtn').on('click', function () {
+            const reportView = $('input[name=ReportView]:checked').val() === 'double' ? 'double' : 'single';
+            const url = buildAllBranchesUrl('Print', '&reportView=' + reportView);
+            if (url) window.open(url, '_blank');
+        });
+
+        $('#allBranchesExcelBtn').on('click', function () {
+            const url = buildAllBranchesUrl('Excel');
+            if (url) window.location.href = url;
+        });
         refreshBranchSummaries()});
     </script>
 }
