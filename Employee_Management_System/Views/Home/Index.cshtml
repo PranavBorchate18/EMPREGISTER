@@ -103,6 +103,7 @@
                                 <th>Year</th>
                                 <th>Month</th>
                                 <th>Branch</th>
+                                <th>Pay Type</th>
                                 <th class="text-end">Total Employees</th>
                                 <th class="text-end">Basic</th>
                                 <th class="text-end">Total Allowance</th>
@@ -122,6 +123,9 @@
                                                                         : item.Month.ToString())
                             </td>
                             <td>@item.BranchName</td>
+                            <td>
+                                <span class="badge @(item.PayType switch { 2 => "bg-info text-dark", 3 => "bg-secondary", 4 => "bg-dark", _ => "bg-primary" })">@item.PayTypeName</span>
+                            </td>
                             <td class="text-end">@item.TotalEmployees</td>
                             <td class="text-end">@item.TotalBasic.ToString("N2")</td>
                             <td class="text-end">@item.TotalAllowance.ToString("N2")</td>
@@ -131,11 +135,12 @@
                                 <form method="post"
                                       asp-controller="Home"
                                       asp-action="SavePendingFinalPayList"
-                                      onsubmit="return confirm('Save Final Pay List for this month and branch?');">
+                                      onsubmit="return confirm('Save Final Pay List for this month, branch and pay type (@item.PayTypeName)?');">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="year" value="@item.Year" />
                                     <input type="hidden" name="month" value="@item.Month" />
                                     <input type="hidden" name="branchCode" value="@item.BranchCode" />
+                                    <input type="hidden" name="payType" value="@item.PayType" />
                                     <button type="submit" class="btn btn-sm btn-success text-nowrap">
                                         <i class="bi bi-check-circle me-1"></i>Save
                                     </button>
@@ -669,45 +674,45 @@
         <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
         <script>
-                    document.addEventListener('DOMContentLoaded', function () {
-                        if (typeof Chart === 'undefined') {
-                            console.error('Chart.js could not be loaded. Check internet/CDN access.');
+                        document.addEventListener('DOMContentLoaded', function () {
+                            if (typeof Chart === 'undefined') {
+                                console.error('Chart.js could not be loaded. Check internet/CDN access.');
 
-                            document.querySelectorAll('.chart-container').forEach(function (container) {
-                                if (!container.querySelector('.chart-load-error')) {
-                                    const message = document.createElement('div');
-                                    message.className = 'chart-load-error text-danger small text-center py-4';
-                                    message.textContent = 'Chart could not load. Please check Chart.js / internet connection.';
-                                    container.appendChild(message);
-                                }
-                            });
+                                document.querySelectorAll('.chart-container').forEach(function (container) {
+                                    if (!container.querySelector('.chart-load-error')) {
+                                        const message = document.createElement('div');
+                                        message.className = 'chart-load-error text-danger small text-center py-4';
+                                        message.textContent = 'Chart could not load. Please check Chart.js / internet connection.';
+                                        container.appendChild(message);
+                                    }
+                                });
 
-                            return;
-                        }
+                                return;
+                            }
 
-                        const employeeLabels =
-                            @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                Model.BranchWiseEmployees.Select(x => x.BranchName).ToArray()));
+                            const employeeLabels =
+                                @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                                    Model.BranchWiseEmployees.Select(x => x.BranchName).ToArray()));
 
             const employeeValues =
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                                                                                                                                                Model.BranchWiseEmployees.Select(x => x.EmployeeCount).ToArray()));
+                                                                                                                                                                                                                                                                                                                                Model.BranchWiseEmployees.Select(x => x.EmployeeCount).ToArray()));
 
             const salaryLabels =
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                                                                                                                                                Model.BranchWiseSalaries.Select(x => x.BranchName).ToArray()));
+                                                                                                                                                                                                                                                                                                                                Model.BranchWiseSalaries.Select(x => x.BranchName).ToArray()));
 
             const salaryValues =
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                                                                                                                                                Model.BranchWiseSalaries.Select(x => x.Salary).ToArray()));
+                                                                                                                                                                                                                                                                                                                                Model.BranchWiseSalaries.Select(x => x.Salary).ToArray()));
 
             const grossSalaryLabels =
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                                                                                                                                                Model.MonthlyGrossSalaries.Select(x => x.MonthName).ToArray()));
+                                                                                                                                                                                                                                                                                                                                Model.MonthlyGrossSalaries.Select(x => x.MonthName).ToArray()));
 
             const grossSalaryValues =
                 @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
-                                                                                                                                                                Model.MonthlyGrossSalaries.Select(x => x.GrossSalary).ToArray()));
+                                                                                                                                                                                                                                                                                                                                Model.MonthlyGrossSalaries.Select(x => x.GrossSalary).ToArray()));
 
             const chartColors = [
                 '#0d6efd',

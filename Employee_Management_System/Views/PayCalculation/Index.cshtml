@@ -326,6 +326,9 @@
                                      let pendingBranchRecalculate = false;
                                      let approvedYear = 0;
                                      let approvedMonth = 0;
+                                     let approvedPayType = 0;   // 1=Monthly, 2=Bonus, 3=Additional Pay, 4=Arrears
+                                     const payTypeNames = { 1: "Monthly Salary", 2: "Bonus", 3: "Additional Pay", 4: "Arrears" };
+                                     function selectedPayType() { return Number($("#SelectedType").val()) || 1; }
                                      let approvedBranchCodes = [];
                                     let selectedBranchCode = 0;
                                     let selectedBranchName = "";
@@ -353,11 +356,12 @@
                                          });
                                          payrollModal.show();
                                      }
-                                     function calculationApproved(year, month) {
+                                     function calculationApproved(year, month, payType) {
                                           hasUnsavedPayroll = true;
                                          calculationStarted = true;
                                          approvedYear = year;
                                          approvedMonth = month;
+                                         approvedPayType = payType || selectedPayType();
                                          approvedBranchCodes = selectedBranchCodes();
                                          displayApprovedBranches();
                                          showPayrollDialog("Calculation Ready",
@@ -438,6 +442,7 @@
                                          const refreshId = ++branchTotalsRefreshId;
                                          const year = Number($("#SelectedYear").val());
                                          const month = Number($("#SelectedMonth").val());
+                                         const payType = selectedPayType();
                                          const selected = new Set(selectedBranchCodes());
                                          $(".branch-row").each(function () {
                                              const row = $(this).find(".branch-totals");
@@ -446,7 +451,7 @@
                                              if (!selected.has(branchCode)) return;
                                              row.find(".bt-basic,.bt-allowance,.bt-deduction,.bt-net").text("Calculating...");
                                              $.get('@Url.Action("GetPayCalculation", "PayCalculation")',
-                                                   { year, month, branchCode: Number(branchCode) })
+                                                   { year, month, branchCode: Number(branchCode), payType })
                                               .done(function (response) {
                                                   if (refreshId !== branchTotalsRefreshId) return;
                                                   if (response?.sessionExpired) {
@@ -472,7 +477,8 @@
                                      function displayApprovedBranches() {
                                          const approved = calculationStarted &&
                                              approvedYear === Number($("#SelectedYear").val()) &&
-                                             approvedMonth === Number($("#SelectedMonth").val());
+                                             approvedMonth === Number($("#SelectedMonth").val()) &&
+                                             approvedPayType === selectedPayType();
                                          const selected = new Set(approvedBranchCodes);
                                          $("#branchListSection").toggleClass("d-none", !approved || selected.size === 0);
                                          $(".branch-row").each(function () {
@@ -515,6 +521,7 @@
                                          replaceExistingMonth = false;
                                          approvedYear = 0;
                                          approvedMonth = 0;
+                                         approvedPayType = 0;
                                          approvedBranchCodes = [];
                                          $("#resultSection").addClass("d-none");
                                           $("#saveBox").addClass("d-none");
@@ -531,21 +538,22 @@
                                      $("#btnStartCalculation").click(function () {
                                          const year = Number($("#SelectedYear").val());
                                          const month = Number($("#SelectedMonth").val());
+                                         const payType = selectedPayType();
                                          const branchCodes = selectedBranchCodes().join(",");
-                                         const period = $("#SelectedMonth option:selected").text() + " " + year;
+                                         const period = $("#SelectedMonth option:selected").text() + " " + year + " (" + payTypeNames[payType] + ")";
                                          if (!branchCodes) {
                                              showPayrollDialog("Select Branch", "Please select at least one branch.", [{label:"OK"}]);
                                              return;
                                          }
                                          resetCalculationApproval();
                                          const button = $(this).prop("disabled", true);
-                                         $.get('@Url.Action("CheckPayrollMonth", "PayCalculation")', { year, month, branchCodes })
+                                         $.get('@Url.Action("CheckPayrollMonth", "PayCalculation")', { year, month, branchCodes, payType })
                                            .done(function (response) {
                                                if (response?.sessionExpired) { window.location.href = '@Url.Action("Login", "Account")'; return; }
                                                if (response?.success !== true) {
                                                    showPayrollDialog("Check Failed", response?.message || "Unable to check payroll.", [{label:"OK"}]); return;
                                                }
-                                               if (!response.alreadyStored) { calculationApproved(year, month); return; }
+                                               if (!response.alreadyStored) { calculationApproved(year, month, payType); return; }
                                                const selectedCount = selectedBranchCodes().length;
                                                showPayrollDialog("Payroll Already Stored",
                                                    "Payroll for " + period + " exists in the selected " + selectedCount + " branch(es).\n\n" +
@@ -556,11 +564,11 @@
                                                            const token = $('input[name="__RequestVerificationToken"]').val();
                                                            $.ajax({
                                                                url:'@Url.Action("RecalculatePayrollMonth", "PayCalculation")', type:'POST',
-                                                               data:{year,month,branchCodes,__RequestVerificationToken:token}
+                                                               data:{year,month,branchCodes,payType,__RequestVerificationToken:token}
                                                            }).done(function (result) {
                                                                if (result?.sessionExpired) { window.location.href='@Url.Action("Login", "Account")'; return; }
                                                                if (result?.success === true) {
-                                                                   calculationApproved(year,month);
+                                                                   calculationApproved(year,month,payType);
                                                                    showPayrollDialog("Selected Branch Payroll Cleared", result.message + "\n\nSelect a branch below to calculate and save new payroll.",
                                                                        [{label:"Continue"}], "bi-check-circle-fill text-success");
                                                                } else {
@@ -722,7 +730,7 @@
                                         $("#selectedBranch").text(selectedBranchName);
                                         $("#selectedPeriod").text(` (${$("#SelectedMonth option:selected").text()} ${year})`);
 
-                                        $.get('@Url.Action("GetPayCalculation", "PayCalculation")', { year, month, branchCode: selectedBranchCode })
+                                        $.get('@Url.Action("GetPayCalculation", "PayCalculation")', { year, month, branchCode: selectedBranchCode, payType: selectedPayType() })
                                         .done(function (response) {
                                             if (!response || response.success !== true) {
                                                 if (response?.sessionExpired) {
@@ -764,8 +772,9 @@
                                                          function savePayCalculation(forceSave) {
                                          const year = Number($("#SelectedYear").val());
                                          const month = Number($("#SelectedMonth").val());
+                                         const payType = selectedPayType();
                                          const currentCodes = selectedBranchCodes();
-                                         if (!calculationStarted || approvedYear !== year || approvedMonth !== month ||
+                                         if (!calculationStarted || approvedYear !== year || approvedMonth !== month || approvedPayType !== payType ||
                                              currentCodes.length === 0 ||
                                              currentCodes.length !== approvedBranchCodes.length ||
                                              currentCodes.some(code => !approvedBranchCodes.includes(code))) {
@@ -779,7 +788,7 @@
                                              url: '@Url.Action("SavePayCalculation", "PayCalculation")',
                                              type: 'POST',
                                              data: {
-                                                 year: year, month: month,
+                                                 year: year, month: month, payType: payType,
                                                  branchCodes: approvedBranchCodes.join(","),
                                                  forceSave: forceSave,
                                                  overrides: JSON.stringify(payOverrides),
@@ -862,7 +871,8 @@
 
                                     $(".branch-card").click(function () {
                                          if (!calculationStarted || approvedYear !== Number($("#SelectedYear").val()) ||
-                                             approvedMonth !== Number($("#SelectedMonth").val())) {
+                                             approvedMonth !== Number($("#SelectedMonth").val()) ||
+                                             approvedPayType !== selectedPayType()) {
                                              alert("Please click Start Calculation first.");
                                              return;
                                          }
@@ -897,7 +907,7 @@
                                         loadPayCalculation();
                                     });
 
-                                    $("#SelectedYear,#SelectedMonth").change(function () {
+                                    $("#SelectedYear,#SelectedMonth,#SelectedType").change(function () {
                                         resetCalculationApproval();
                                     });
                                 });

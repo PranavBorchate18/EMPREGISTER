@@ -47,6 +47,18 @@ namespace Employee_Management_System.Models
         public int Month { get; set; }
         public int BranchCode { get; set; }
         public string BranchName { get; set; } = "";
+
+        // dbo.paytrn.Pay_type: 1 = Monthly Salary, 2 = Bonus, 3 = Additional Pay, 4 = Arrears
+        public int PayType { get; set; } = 1;
+        public string PayTypeName => PayType switch
+        {
+            1 => "Monthly Salary",
+            2 => "Bonus",
+            3 => "Additional Pay",
+            4 => "Arrears",
+            _ => "Pay Type " + PayType
+        };
+
         public int TotalEmployees { get; set; }
         public double TotalBasic { get; set; }
         public double TotalAllowance { get; set; }

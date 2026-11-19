@@ -420,6 +420,7 @@ SELECT
     ISNULL(TRY_CONVERT(INT,t.[month]),0) AS PayrollMonth,
     ISNULL(TRY_CONVERT(INT,t.brnc),0) AS BranchCode,
     ISNULL(b.name, CONCAT('Branch ', ISNULL(CONVERT(VARCHAR(20),t.brnc),'Unknown'))) AS BranchName,
+    ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1) AS PayType,
     COUNT(DISTINCT TRY_CONVERT(INT,t.code)) AS TotalEmployees,
     ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.basic),0)),0) AS TotalBasic,
     ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.tot_allw),0)),0) AS TotalAllowance,
@@ -432,9 +433,10 @@ LEFT JOIN dbo.brncmast b
   ON TRY_CONVERT(INT,b.code) = TRY_CONVERT(INT,t.brnc)
 WHERE UPPER(LTRIM(RTRIM(ISNULL(t.POST_FLAG,'')))) = 'N'
 GROUP BY TRY_CONVERT(INT,t.[year]), TRY_CONVERT(INT,t.[month]),
-         TRY_CONVERT(INT,t.brnc), b.name
+         TRY_CONVERT(INT,t.brnc), b.name, ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1)
 ORDER BY TRY_CONVERT(INT,t.[year]) DESC,
-         TRY_CONVERT(INT,t.[month]) DESC, b.name;";
+         TRY_CONVERT(INT,t.[month]) DESC, b.name,
+         ISNULL(TRY_CONVERT(INT,t.[Pay_type]),1);";
 
                     using var reader = await command.ExecuteReaderAsync();
                     while (await reader.ReadAsync())
@@ -445,6 +447,7 @@ ORDER BY TRY_CONVERT(INT,t.[year]) DESC,
                             Month = GetInt(reader, "PayrollMonth"),
                             BranchCode = GetInt(reader, "BranchCode"),
                             BranchName = Convert.ToString(reader["BranchName"])?.Trim() ?? "",
+                            PayType = GetInt(reader, "PayType"),
                             TotalEmployees = GetInt(reader, "TotalEmployees"),
                             TotalBasic = GetDouble(reader, "TotalBasic"),
                             TotalAllowance = GetDouble(reader, "TotalAllowance"),
@@ -465,14 +468,14 @@ ORDER BY TRY_CONVERT(INT,t.[year]) DESC,
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SavePendingFinalPayList(int year, int month, int branchCode)
+        public async Task<IActionResult> SavePendingFinalPayList(int year, int month, int branchCode, int payType = 1)
         {
             if (string.IsNullOrWhiteSpace(HttpContext.Session.GetString("LoginId")))
                 return RedirectToAction("Login", "Account");
 
-            if (year < 1900 || year > 9999 || month < 1 || month > 12 || branchCode < 0)
+            if (year < 1900 || year > 9999 || month < 1 || month > 12 || branchCode < 0 || payType < 1 || payType > 4)
             {
-                TempData["PendingPayMessage"] = "Invalid year, month, or branch.";
+                TempData["PendingPayMessage"] = "Invalid year, month, branch, or pay type.";
                 TempData["PendingPaySuccess"] = false;
                 return RedirectToAction(nameof(Index));
             }
@@ -489,16 +492,18 @@ SET POST_FLAG = 'Y'
 WHERE UPPER(LTRIM(RTRIM(ISNULL(POST_FLAG,'')))) = 'N'
   AND TRY_CONVERT(INT,[year]) = @Year
   AND TRY_CONVERT(INT,[month]) = @Month
-  AND TRY_CONVERT(INT,brnc) = @BranchCode;";
+  AND TRY_CONVERT(INT,brnc) = @BranchCode
+  AND ISNULL(TRY_CONVERT(INT,[Pay_type]),1) = @PayType;";
                 AddParameter(command, "@Year", year);
                 AddParameter(command, "@Month", month);
                 AddParameter(command, "@BranchCode", branchCode);
+                AddParameter(command, "@PayType", payType);
                 int updatedRows = await command.ExecuteNonQueryAsync();
 
                 TempData["PendingPaySuccess"] = updatedRows > 0;
                 TempData["PendingPayMessage"] = updatedRows > 0
                     ? $"Final Pay List saved successfully. {updatedRows} payroll record(s) finalized."
-                    : "No pending payroll records were found for the selected month and branch.";
+                    : "No pending payroll records were found for the selected month, branch and pay type.";
             }
             catch (Exception)
             {
