@@ -1248,7 +1248,7 @@ INNER JOIN dbo.allwmast am
 WHERE TRY_CONVERT(INT,pt.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,pt.[year])=@Year
   AND TRY_CONVERT(INT,pt.[month])=@Month
-  AND TRY_CONVERT(INT,pt.Pay_type)=@PayType
+  AND ISNULL(NULLIF(TRY_CONVERT(INT,pt.Pay_type),0),1)=@PayType
   AND TRY_CONVERT(INT,pt.flag)=1
 GROUP BY LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(am.short_name)),''),am.name)));";
 
@@ -1288,7 +1288,7 @@ INNER JOIN dbo.dedumast dm
 WHERE TRY_CONVERT(INT,pt.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,pt.[year])=@Year
   AND TRY_CONVERT(INT,pt.[month])=@Month
-  AND TRY_CONVERT(INT,pt.Pay_type)=@PayType
+  AND ISNULL(NULLIF(TRY_CONVERT(INT,pt.Pay_type),0),1)=@PayType
   AND TRY_CONVERT(INT,pt.flag)=2
 GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
 
@@ -1341,6 +1341,8 @@ GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
                     MonthName = new DateTime(year, month, 1).ToString("MMMM")
                 };
 
+                bool hasData = false;
+
                 foreach (var name in allowanceNames)
                     history.Allowances[name] = 0;
 
@@ -1352,12 +1354,13 @@ GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
                     command.CommandText = @"
 SELECT
     ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.basic),0)),0) BasicSalary,
-    ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.orgn_basic),0)),0) OriginalBasicSalary
+    ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.orgn_basic),0)),0) OriginalBasicSalary,
+    COUNT(*) RowCnt
 FROM dbo.paytrn t
 WHERE TRY_CONVERT(INT,t.code)=@EmployeeCode
   AND TRY_CONVERT(INT,t.[year])=@Year
   AND TRY_CONVERT(INT,t.[month])=@Month
-  AND TRY_CONVERT(INT,t.Pay_type)=@PayType;";
+  AND ISNULL(NULLIF(TRY_CONVERT(INT,t.Pay_type),0),1)=@PayType;";
                     AddParameter(command, "@EmployeeCode", employeeCode);
                     AddParameter(command, "@Year", year);
                     AddParameter(command, "@Month", month);
@@ -1368,6 +1371,7 @@ WHERE TRY_CONVERT(INT,t.code)=@EmployeeCode
                     {
                         history.BasicSalary = Number(reader["BasicSalary"]);
                         history.OriginalBasicSalary = Number(reader["OriginalBasicSalary"]);
+                        hasData = Convert.ToInt32(reader["RowCnt"]) > 0;
                     }
                 }
 
@@ -1391,6 +1395,7 @@ WHERE TRY_CONVERT(INT,t.code)=@EmployeeCode
                 {
                     PayType = payType,
                     PayTypeName = GetPayTypeName(payType),
+                    HasData = hasData,
                     BasicSalary = Math.Round(history.BasicSalary, 2),
                     OriginalBasicSalary = Math.Round(history.OriginalBasicSalary, 2),
                     WithoutPayLeaveDays = history.WithoutPayLeaveDays,
@@ -1455,6 +1460,7 @@ WHERE TRY_CONVERT(INT,t.code)=@EmployeeCode
             foreach (var monthItem in monthPayTypes)
             {
                 var total = employee.PayTypes.First(x => x.PayType == monthItem.PayType);
+                total.HasData = total.HasData || monthItem.HasData;
                 total.BasicSalary += monthItem.BasicSalary;
                 total.OriginalBasicSalary += monthItem.OriginalBasicSalary;
                 total.WithoutPayLeaveDays += monthItem.WithoutPayLeaveDays;

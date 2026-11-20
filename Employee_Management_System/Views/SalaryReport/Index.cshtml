@@ -1037,17 +1037,31 @@
             $('#reportBox').html(tableHtml);
         }
 
-        function single(){
-            const getPayTypes = x => (Array.isArray(x.payTypes) && x.payTypes.length)
+        // Pay Types to display for one employee.
+        //  Single Row : only Pay Types that really have saved data
+        //               (Bonus only -> Bonus row only; Bonus + Additional Pay -> 2 rows).
+        //  Double Row : same rule; every shown Pay Type gets its own Earnings + Deduction row.
+        //  Set SHOW_ALL_PAY_TYPES_IN_DOUBLE_ROW = true to always show all 4 Pay Types in Double Row.
+        const SHOW_ALL_PAY_TYPES_IN_DOUBLE_ROW = false;
+
+        function visiblePayTypes(x, isDouble){
+            const all = (Array.isArray(x.payTypes) && x.payTypes.length)
                 ? x.payTypes
                 : [{
-                    payType: 1, payTypeName: 'Monthly Salary',
+                    payType: 1, payTypeName: 'Monthly Salary', hasData: true,
                     basicSalary: x.basicSalary, originalBasicSalary: x.originalBasicSalary,
                     withoutPayLeaveDays: x.withoutPayLeaveDays, withoutPayLeaveAmount: x.withoutPayLeaveAmount,
                     allowances: x.allowances, totalAllowance: x.totalAllowance, grossSalary: x.grossSalary,
                     deductions: x.deductions, totalDeduction: x.totalDeduction, netSalary: x.netSalary
                 }];
 
+            if (isDouble && SHOW_ALL_PAY_TYPES_IN_DOUBLE_ROW) return all;
+
+            const withData = all.filter(p => p.hasData === true);
+            return withData.length ? withData : [all[0]];
+        }
+
+        function single(){
             let h='<table class="table table-bordered table-hover mb-0 salary-single-table"><thead>';
             h+='<tr><th rowspan="2">Sr.</th>';
             h+=`<th rowspan="2"><div class="mb-1">${showAllCheckboxHtml()}</div>Employee Code</th>`;
@@ -1067,7 +1081,7 @@
 
             let cols=5+1+allowances.length+2+deductions.length+1+1;
             data.forEach((x,i)=>{
-                const pts=getPayTypes(x);
+                const pts=visiblePayTypes(x,false);
                 pts.forEach((p,j)=>{
                     const monthly=Number(p.payType||p.pay_type||1)===1;
                     const wpl=monthly && Number(p.withoutPayLeaveDays||0)>0;
@@ -1114,15 +1128,6 @@
         }
 
         function doubleRow(){
-            const getPayTypes = x => (Array.isArray(x.payTypes) && x.payTypes.length)
-                ? x.payTypes
-                : [{
-                    payType: 1, payTypeName: 'Monthly Salary',
-                    basicSalary: x.basicSalary, originalBasicSalary: x.originalBasicSalary,
-                    withoutPayLeaveDays: x.withoutPayLeaveDays, allowances: x.allowances,
-                    totalAllowance: x.totalAllowance, grossSalary: x.grossSalary,
-                    deductions: x.deductions, totalDeduction: x.totalDeduction, netSalary: x.netSalary
-                }];
             let c=Math.max(allowances.length,deductions.length),
                 cols=10+c,
                 h='<table class="table table-bordered table-hover mb-0"><thead><tr class="income-header"><th>Sr.</th>';
@@ -1140,7 +1145,7 @@
             h+='</tr></thead><tbody>';
 
             data.forEach((x,i)=>{
-                const pts=getPayTypes(x);
+                const pts=visiblePayTypes(x,true);
                 pts.forEach((p,j)=>{
                     const monthly=Number(p.payType||p.pay_type||1)===1;
                     const wpl=monthly && Number(p.withoutPayLeaveDays||0)>0;

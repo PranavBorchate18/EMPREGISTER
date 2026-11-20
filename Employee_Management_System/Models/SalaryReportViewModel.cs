@@ -1,5 +1,4 @@
-﻿
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace Employee_Management_System.Models
@@ -104,6 +103,10 @@ namespace Employee_Management_System.Models
         public int PayType { get; set; }
 
         public string PayTypeName { get; set; } = "";
+
+        // TRUE only when dbo.paytrn has a saved row for this Pay Type
+        // (employee + month). Used by the report to hide empty Pay Types.
+        public bool HasData { get; set; }
 
         public double BasicSalary { get; set; }
 

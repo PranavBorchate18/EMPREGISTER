@@ -306,6 +306,11 @@ ORDER BY p.code;";
                         RemoveContractHra(employee);
                         RecalculateSavedPayrollTotals(employee);
                         SetProfessionalTax(employee, month);
+
+                        // Manually edited values (double-click) are stored in dbo.paytrnft.
+                        // Saved values must win over the Pay Setup preview, otherwise
+                        // the edit disappears from this screen after reopening the month.
+                        await OverlaySavedEditableValues(connection, employee, year, month, payType);
                         RecalculateSavedPayrollTotals(employee);
 
                     }
@@ -869,22 +874,33 @@ VALUES
             RecalculateSavedPayrollTotals(employee);
         }
 
+        // Persists EVERY manually edited grid value (allowances = flag 1, deductions = flag 2)
+        // to dbo.paytrnft with an upsert, so the exact edited amount is what Salary Report,
+        // Salary Slip, Employee Dashboard and Form 16 read. Name is kept for the existing call.
         private async Task SaveOverriddenDeductionRows(DbConnection connection, DbTransaction transaction,
             int year, int month, EmployeeSalaryRowViewModel employee, int employeeType,
             Dictionary<int, Dictionary<string, double>> all, int payType = 1)
         {
             if (!all.TryGetValue(employee.EmployeeCode, out var edits)) return;
 
-            foreach (var key in new[] { "advance", "loan", "tds" })
+            foreach (var key in edits.Keys)
             {
-                if (!edits.ContainsKey(key)) continue;
-                var spec = ManualComponents[key];
+                if (!ManualComponents.TryGetValue(key, out var spec)) continue;
 
                 int? componentCode = null;
                 using (var lookup = connection.CreateCommand())
                 {
                     lookup.Transaction = transaction;
-                    lookup.CommandText = @"
+                    lookup.CommandText = spec.IsAllowance
+                        ? @"
+SELECT TOP 1 TRY_CONVERT(INT,code)
+FROM dbo.allwmast
+WHERE UPPER(LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(short_name)),''),name)))) IN
+      (SELECT UPPER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@Names,'|'))
+   OR UPPER(LTRIM(RTRIM(ISNULL(name,'')))) IN
+      (SELECT UPPER(LTRIM(RTRIM(value))) FROM STRING_SPLIT(@Names,'|'))
+ORDER BY TRY_CONVERT(INT,code);"
+                        : @"
 SELECT TOP 1 TRY_CONVERT(INT,code)
 FROM dbo.dedumast
 WHERE UPPER(LTRIM(RTRIM(ISNULL(name,'')))) IN
@@ -896,9 +912,12 @@ ORDER BY TRY_CONVERT(INT,code);";
                 }
                 if (!componentCode.HasValue) continue;
 
+                double amount = FindComponentAmount(
+                    spec.IsAllowance ? employee.Allowances : employee.Deductions, spec.Aliases);
+
                 // InsertPayTrnFootRow is an upsert, so this safely updates an existing row.
                 await InsertPayTrnFootRow(connection, transaction, year, month, employee.EmployeeCode,
-                    2, employeeType, componentCode.Value, FindComponentAmount(employee.Deductions, spec.Aliases), payType);
+                    spec.IsAllowance ? 1 : 2, employeeType, componentCode.Value, amount, payType);
             }
         }
 
@@ -1023,6 +1042,29 @@ ORDER BY TRY_CONVERT(INT,code);";
         }
 
         // Load exact saved monthly allowance/deduction values from dbo.paytrnft.
+        // Re-applies the SAVED value of every editable grid column (see ManualComponents)
+        // on top of the live preview, so saved / edited payroll is shown exactly as stored.
+        private async Task OverlaySavedEditableValues(
+            DbConnection connection, EmployeeSalaryRowViewModel employee, int year, int month, int payType)
+        {
+            var saved = new EmployeeSalaryRowViewModel { EmployeeCode = employee.EmployeeCode };
+            await LoadSavedPayTrnFtValues(connection, saved, year, month, payType);
+
+            foreach (var spec in ManualComponents.Values)
+            {
+                var source = spec.IsAllowance ? saved.Allowances : saved.Deductions;
+                var target = spec.IsAllowance ? employee.Allowances : employee.Deductions;
+
+                foreach (string alias in spec.Aliases)
+                {
+                    string? key = source.Keys.FirstOrDefault(x => x.Equals(alias, StringComparison.OrdinalIgnoreCase));
+                    if (key == null) continue;
+                    SetComponent(target, source[key], spec.Aliases);
+                    break;
+                }
+            }
+        }
+
         // This is used only when dbo.paytrn already contains the selected Employee + Year + Month.
         private async Task LoadSavedPayTrnFtValues(
             DbConnection connection, EmployeeSalaryRowViewModel employee, int year, int month, int payType = 1)
