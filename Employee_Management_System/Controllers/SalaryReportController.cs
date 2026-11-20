@@ -206,8 +206,7 @@ ORDER BY TRY_CONVERT(INT,b.code);";
 SELECT DISTINCT p.code EmployeeCode,
        ISNULL(p.name,'') EmployeeName,
        TRY_CONVERT(INT,p.grad_Code) GradeCode,
-       ISNULL(g.name,'') GradeName,
-       ISNULL(TRY_CONVERT(FLOAT,t.basic),0) BasicSalary
+       ISNULL(g.name,'') GradeName
 FROM dbo.paytrn t
 INNER JOIN dbo.PayMast p
   ON TRY_CONVERT(INT,p.code)=TRY_CONVERT(INT,t.code)
@@ -238,8 +237,7 @@ ORDER BY p.code;";
                             EmployeeCode = Convert.ToInt32(reader["EmployeeCode"]),
                             EmployeeName = Convert.ToString(reader["EmployeeName"])?.Trim() ?? "",
                             GradeCode = NullableInt(reader["GradeCode"]),
-                            GradeName = Convert.ToString(reader["GradeName"])?.Trim() ?? "",
-                            BasicSalary = Number(reader["BasicSalary"])
+                            GradeName = Convert.ToString(reader["GradeName"])?.Trim() ?? ""
                         };
 
                         foreach (var name in allowanceNames)
@@ -252,37 +250,13 @@ ORDER BY p.code;";
                     }
                 }
 
-                double professionalTaxThreshold = await LoadProfessionalTax(connection);
-
                 foreach (var employee in employees)
                 {
-                    // Approved WITHOUT PAY LEAVE for this exact month.
-                    employee.WithoutPayLeaveDays = await LoadWithoutPayLeaveDays(
-                        connection, employee.EmployeeCode, year, month);
+                    var payTypeRows = await LoadPayTypeSummaries(
+                        connection, employee.EmployeeCode, year, month,
+                        allowanceNames, deductionNames);
 
-                    // Display value comes exactly from dbo.paytrn.orgn_basic.
-                    employee.OriginalBasicSalary = await LoadPayTrnOriginalBasic(
-                        connection, employee.EmployeeCode, year, month);
-
-                    // Read saved payroll amounts. Never apply WPL a second time.
-                    var savedHistory = new SalaryReportMonthHistoryViewModel
-                    {
-                        Year = year,
-                        Month = month,
-                        BasicSalary = employee.BasicSalary,
-                        OriginalBasicSalary = employee.OriginalBasicSalary,
-                        WithoutPayLeaveDays = employee.WithoutPayLeaveDays
-                    };
-                    await LoadSavedPayTrnFtAllowances(connection, savedHistory, employee.EmployeeCode, year, month);
-                    await LoadSavedPayTrnFtDeductions(connection, savedHistory, employee.EmployeeCode, year, month);
-                    foreach (var component in savedHistory.Allowances)
-                        employee.Allowances[component.Key] = component.Value;
-                    foreach (var component in savedHistory.Deductions)
-                        employee.Deductions[component.Key] = component.Value;
-                    employee.TotalAllowance = Math.Round(employee.Allowances.Values.Sum(), 2);
-                    employee.GrossSalary = Math.Round(employee.BasicSalary + employee.TotalAllowance, 2);
-                    employee.TotalDeduction = Math.Round(employee.Deductions.Values.Sum(), 2);
-                    employee.NetSalary = Math.Round(employee.GrossSalary - employee.TotalDeduction, 2);
+                    ApplyPayTypeSummariesToEmployee(employee, payTypeRows);
                 }
 
                 return Json(new
@@ -421,37 +395,15 @@ ORDER BY p.code;";
                             continue;
                         }
 
-                        // Basic is already WPL-adjusted in saved dbo.paytrn.basic.
-                        history.BasicSalary = await LoadSavedBasic(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
-                        history.WithoutPayLeaveDays = await LoadWithoutPayLeaveDays(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
-                        history.OriginalBasicSalary = await LoadPayTrnOriginalBasic(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
+                        // Read each saved Pay Type separately for this exact month.
+                        var monthPayTypes = await LoadPayTypeSummaries(
+                            connection, employee.EmployeeCode, cursor.Year, cursor.Month,
+                            allowanceNames, deductionNames);
+
+                        AccumulatePayTypeSummaries(employee, monthPayTypes);
+                        ApplyPayTypeSummariesToHistory(history, monthPayTypes);
 
                         employee.WithoutPayLeaveDays += history.WithoutPayLeaveDays;
-
-                        // Saved component values ONLY for this exact Employee + Year + Month.
-                        await LoadSavedPayTrnFtAllowances(
-                            connection, history, employee.EmployeeCode, cursor.Year, cursor.Month);
-
-                        await LoadSavedPayTrnFtDeductions(
-                            connection, history, employee.EmployeeCode, cursor.Year, cursor.Month);
-
-                        history.TotalAllowance =
-                            Math.Round(history.Allowances.Values.Sum(), 2);
-
-                        history.GrossSalary =
-                            Math.Round(history.BasicSalary + history.TotalAllowance, 2);
-
-                        history.TotalDeduction =
-                            Math.Round(history.Deductions.Values.Sum(), 2);
-
-                        history.NetSalary =
-                            Math.Round(history.GrossSalary - history.TotalDeduction, 2);
-
-                        // Synchronize the Salary Report result back to the existing dbo.paytrn row.
-
                         employee.History.Add(history);
 
                         // Main row = total summary of ONLY the selected period.
@@ -480,6 +432,10 @@ ORDER BY p.code;";
 
                     foreach (var name in deductionNames)
                         employee.Deductions[name] = Math.Round(employee.Deductions[name], 2);
+
+                    RoundPayTypeSummaries(employee.PayTypes);
+                    employee.WithoutPayLeaveAmount = Math.Round(
+                        employee.PayTypes.Sum(x => x.WithoutPayLeaveAmount), 2);
                 }
 
                 return Json(new
@@ -648,33 +604,19 @@ ORDER BY p.code;";
                             continue;
                         }
 
-                        double savedBasic = await LoadSavedBasic(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
+                        // Read each saved Pay Type separately for this exact month.
+                        var monthPayTypes = await LoadPayTypeSummaries(
+                            connection, employee.EmployeeCode, cursor.Year, cursor.Month,
+                            allowanceNames, deductionNames);
 
-                        history.WithoutPayLeaveDays = await LoadWithoutPayLeaveDays(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
-
-                        // Saved basic already includes the WPL adjustment.
-                        history.BasicSalary = savedBasic;
-                        history.OriginalBasicSalary = await LoadPayTrnOriginalBasic(
-                            connection, employee.EmployeeCode, cursor.Year, cursor.Month);
+                        AccumulatePayTypeSummaries(employee, monthPayTypes);
+                        ApplyPayTypeSummariesToHistory(history, monthPayTypes);
 
                         employee.WithoutPayLeaveDays += history.WithoutPayLeaveDays;
-
-                        await LoadSavedPayTrnFtAllowances(
-                            connection, history, employee.EmployeeCode, cursor.Year, cursor.Month);
-
-                        await LoadSavedPayTrnFtDeductions(
-                            connection, history, employee.EmployeeCode, cursor.Year, cursor.Month);
-
-                        history.TotalAllowance = Math.Round(history.Allowances.Values.Sum(), 2);
-                        history.GrossSalary = Math.Round(history.BasicSalary + history.TotalAllowance, 2);
-                        history.TotalDeduction = Math.Round(history.Deductions.Values.Sum(), 2);
-                        history.NetSalary = Math.Round(history.GrossSalary - history.TotalDeduction, 2);
-
                         employee.History.Add(history);
 
                         employee.BasicSalary += history.BasicSalary;
+                        employee.OriginalBasicSalary += history.OriginalBasicSalary;
                         employee.TotalAllowance += history.TotalAllowance;
                         employee.GrossSalary += history.GrossSalary;
                         employee.TotalDeduction += history.TotalDeduction;
@@ -698,6 +640,10 @@ ORDER BY p.code;";
 
                     foreach (var name in deductionNames)
                         employee.Deductions[name] = Math.Round(employee.Deductions[name], 2);
+
+                    RoundPayTypeSummaries(employee.PayTypes);
+                    employee.WithoutPayLeaveAmount = Math.Round(
+                        employee.PayTypes.Sum(x => x.WithoutPayLeaveAmount), 2);
                 }
 
                 ViewBag.BranchCode = branchCode;
@@ -1115,7 +1061,7 @@ FROM
         {
             using var command = connection.CreateCommand();
             command.CommandText = @"
-SELECT TOP 1 ISNULL(TRY_CONVERT(FLOAT,orgn_basic),0)
+SELECT ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,orgn_basic),0)),0)
 FROM dbo.paytrn
 WHERE TRY_CONVERT(INT,code)=@EmployeeCode
   AND TRY_CONVERT(INT,[year])=@Year
@@ -1268,7 +1214,7 @@ WHERE TRY_CONVERT(INT,ft.empl)=@EmployeeCode
         {
             using var command = connection.CreateCommand();
             command.CommandText = @"
-SELECT TOP 1 ISNULL(TRY_CONVERT(FLOAT,basic),0)
+SELECT ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,basic),0)),0)
 FROM dbo.paytrn
 WHERE TRY_CONVERT(INT,code)=@EmployeeCode
   AND TRY_CONVERT(INT,[year])=@Year
@@ -1288,7 +1234,8 @@ WHERE TRY_CONVERT(INT,code)=@EmployeeCode
             SalaryReportMonthHistoryViewModel history,
             int employeeCode,
             int year,
-            int month)
+            int month,
+            int payType)
         {
             using var command = connection.CreateCommand();
             command.CommandText = @"
@@ -1301,12 +1248,14 @@ INNER JOIN dbo.allwmast am
 WHERE TRY_CONVERT(INT,pt.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,pt.[year])=@Year
   AND TRY_CONVERT(INT,pt.[month])=@Month
+  AND TRY_CONVERT(INT,pt.Pay_type)=@PayType
   AND TRY_CONVERT(INT,pt.flag)=1
 GROUP BY LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(am.short_name)),''),am.name)));";
 
             AddParameter(command, "@EmployeeCode", employeeCode);
             AddParameter(command, "@Year", year);
             AddParameter(command, "@Month", month);
+            AddParameter(command, "@PayType", payType);
 
             using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())
@@ -1325,7 +1274,8 @@ GROUP BY LTRIM(RTRIM(ISNULL(NULLIF(LTRIM(RTRIM(am.short_name)),''),am.name)));";
             SalaryReportMonthHistoryViewModel history,
             int employeeCode,
             int year,
-            int month)
+            int month,
+            int payType)
         {
             using var command = connection.CreateCommand();
             command.CommandText = @"
@@ -1338,12 +1288,14 @@ INNER JOIN dbo.dedumast dm
 WHERE TRY_CONVERT(INT,pt.empl)=@EmployeeCode
   AND TRY_CONVERT(INT,pt.[year])=@Year
   AND TRY_CONVERT(INT,pt.[month])=@Month
+  AND TRY_CONVERT(INT,pt.Pay_type)=@PayType
   AND TRY_CONVERT(INT,pt.flag)=2
 GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
 
             AddParameter(command, "@EmployeeCode", employeeCode);
             AddParameter(command, "@Year", year);
             AddParameter(command, "@Month", month);
+            AddParameter(command, "@PayType", payType);
 
             using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())
@@ -1353,6 +1305,237 @@ GROUP BY LTRIM(RTRIM(ISNULL(dm.name,'')));";
                     continue;
 
                 history.Deductions[name] = Number(reader["Amount"]);
+            }
+        }
+
+        // ============================================================
+        // PAY TYPE WISE SAVED PAYROLL SUMMARY
+        // 1 = Monthly Salary, 2 = Bonus, 3 = Additional Pay, 4 = Arrears
+        // Data is read only from dbo.paytrn and dbo.paytrnft.
+        // ============================================================
+        private static string GetPayTypeName(int payType) => payType switch
+        {
+            1 => "Monthly Salary",
+            2 => "Bonus",
+            3 => "Additional Pay",
+            4 => "Arrears",
+            _ => "Other"
+        };
+
+        private async Task<List<SalaryReportPayTypeViewModel>> LoadPayTypeSummaries(
+            DbConnection connection,
+            int employeeCode,
+            int year,
+            int month,
+            List<string> allowanceNames,
+            List<string> deductionNames)
+        {
+            var result = new List<SalaryReportPayTypeViewModel>();
+
+            for (int payType = 1; payType <= 4; payType++)
+            {
+                var history = new SalaryReportMonthHistoryViewModel
+                {
+                    Year = year,
+                    Month = month,
+                    MonthName = new DateTime(year, month, 1).ToString("MMMM")
+                };
+
+                foreach (var name in allowanceNames)
+                    history.Allowances[name] = 0;
+
+                foreach (var name in deductionNames)
+                    history.Deductions[name] = 0;
+
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = @"
+SELECT
+    ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.basic),0)),0) BasicSalary,
+    ISNULL(SUM(ISNULL(TRY_CONVERT(FLOAT,t.orgn_basic),0)),0) OriginalBasicSalary
+FROM dbo.paytrn t
+WHERE TRY_CONVERT(INT,t.code)=@EmployeeCode
+  AND TRY_CONVERT(INT,t.[year])=@Year
+  AND TRY_CONVERT(INT,t.[month])=@Month
+  AND TRY_CONVERT(INT,t.Pay_type)=@PayType;";
+                    AddParameter(command, "@EmployeeCode", employeeCode);
+                    AddParameter(command, "@Year", year);
+                    AddParameter(command, "@Month", month);
+                    AddParameter(command, "@PayType", payType);
+
+                    using var reader = await command.ExecuteReaderAsync();
+                    if (await reader.ReadAsync())
+                    {
+                        history.BasicSalary = Number(reader["BasicSalary"]);
+                        history.OriginalBasicSalary = Number(reader["OriginalBasicSalary"]);
+                    }
+                }
+
+                // WPL is relevant to Monthly Salary only.
+                if (payType == 1)
+                    history.WithoutPayLeaveDays = await LoadWithoutPayLeaveDays(
+                        connection, employeeCode, year, month);
+
+                await LoadSavedPayTrnFtAllowances(
+                    connection, history, employeeCode, year, month, payType);
+
+                await LoadSavedPayTrnFtDeductions(
+                    connection, history, employeeCode, year, month, payType);
+
+                history.TotalAllowance = Math.Round(history.Allowances.Values.Sum(), 2);
+                history.GrossSalary = Math.Round(history.BasicSalary + history.TotalAllowance, 2);
+                history.TotalDeduction = Math.Round(history.Deductions.Values.Sum(), 2);
+                history.NetSalary = Math.Round(history.GrossSalary - history.TotalDeduction, 2);
+
+                var payTypeRow = new SalaryReportPayTypeViewModel
+                {
+                    PayType = payType,
+                    PayTypeName = GetPayTypeName(payType),
+                    BasicSalary = Math.Round(history.BasicSalary, 2),
+                    OriginalBasicSalary = Math.Round(history.OriginalBasicSalary, 2),
+                    WithoutPayLeaveDays = history.WithoutPayLeaveDays,
+                    WithoutPayLeaveAmount = Math.Round(
+                        Math.Max(0, history.OriginalBasicSalary - history.BasicSalary), 2),
+                    TotalAllowance = history.TotalAllowance,
+                    GrossSalary = history.GrossSalary,
+                    TotalDeduction = history.TotalDeduction,
+                    NetSalary = history.NetSalary,
+                    Allowances = new Dictionary<string, double>(history.Allowances),
+                    Deductions = new Dictionary<string, double>(history.Deductions)
+                };
+
+                result.Add(payTypeRow);
+            }
+
+            return result;
+        }
+
+        private static void ApplyPayTypeSummariesToEmployee(
+            SalaryReportEmployeeRowViewModel employee,
+            List<SalaryReportPayTypeViewModel> payTypes)
+        {
+            employee.PayTypes = payTypes;
+
+            employee.BasicSalary = Math.Round(payTypes.Sum(x => x.BasicSalary), 2);
+            employee.OriginalBasicSalary = Math.Round(payTypes.Sum(x => x.OriginalBasicSalary), 2);
+            employee.WithoutPayLeaveDays = Math.Round(payTypes.Sum(x => x.WithoutPayLeaveDays), 2);
+            employee.WithoutPayLeaveAmount = Math.Round(payTypes.Sum(x => x.WithoutPayLeaveAmount), 2);
+            employee.TotalAllowance = Math.Round(payTypes.Sum(x => x.TotalAllowance), 2);
+            employee.GrossSalary = Math.Round(payTypes.Sum(x => x.GrossSalary), 2);
+            employee.TotalDeduction = Math.Round(payTypes.Sum(x => x.TotalDeduction), 2);
+            employee.NetSalary = Math.Round(payTypes.Sum(x => x.NetSalary), 2);
+
+            foreach (var item in employee.Allowances.Keys.ToList())
+                employee.Allowances[item] = Math.Round(
+                    payTypes.Sum(x => DictionaryAmount(x.Allowances, item)), 2);
+
+            foreach (var item in employee.Deductions.Keys.ToList())
+                employee.Deductions[item] = Math.Round(
+                    payTypes.Sum(x => DictionaryAmount(x.Deductions, item)), 2);
+        }
+
+        private static void AccumulatePayTypeSummaries(
+            SalaryReportEmployeeRowViewModel employee,
+            List<SalaryReportPayTypeViewModel> monthPayTypes)
+        {
+            employee.PayTypes ??= new List<SalaryReportPayTypeViewModel>();
+
+            for (int type = 1; type <= 4; type++)
+            {
+                if (!employee.PayTypes.Any(x => x.PayType == type))
+                {
+                    employee.PayTypes.Add(new SalaryReportPayTypeViewModel
+                    {
+                        PayType = type,
+                        PayTypeName = GetPayTypeName(type)
+                    });
+                }
+            }
+
+            foreach (var monthItem in monthPayTypes)
+            {
+                var total = employee.PayTypes.First(x => x.PayType == monthItem.PayType);
+                total.BasicSalary += monthItem.BasicSalary;
+                total.OriginalBasicSalary += monthItem.OriginalBasicSalary;
+                total.WithoutPayLeaveDays += monthItem.WithoutPayLeaveDays;
+                total.WithoutPayLeaveAmount += monthItem.WithoutPayLeaveAmount;
+                total.TotalAllowance += monthItem.TotalAllowance;
+                total.GrossSalary += monthItem.GrossSalary;
+                total.TotalDeduction += monthItem.TotalDeduction;
+                total.NetSalary += monthItem.NetSalary;
+
+                foreach (var component in monthItem.Allowances)
+                {
+                    if (total.Allowances.ContainsKey(component.Key))
+                        total.Allowances[component.Key] += component.Value;
+                    else
+                        total.Allowances[component.Key] = component.Value;
+                }
+
+                foreach (var component in monthItem.Deductions)
+                {
+                    if (total.Deductions.ContainsKey(component.Key))
+                        total.Deductions[component.Key] += component.Value;
+                    else
+                        total.Deductions[component.Key] = component.Value;
+                }
+            }
+        }
+
+        private static void RoundPayTypeSummaries(
+            List<SalaryReportPayTypeViewModel>? payTypes)
+        {
+            if (payTypes == null)
+                return;
+
+            foreach (var item in payTypes)
+            {
+                item.BasicSalary = Math.Round(item.BasicSalary, 2);
+                item.OriginalBasicSalary = Math.Round(item.OriginalBasicSalary, 2);
+                item.WithoutPayLeaveDays = Math.Round(item.WithoutPayLeaveDays, 2);
+                item.WithoutPayLeaveAmount = Math.Round(item.WithoutPayLeaveAmount, 2);
+                item.TotalAllowance = Math.Round(item.TotalAllowance, 2);
+                item.GrossSalary = Math.Round(item.GrossSalary, 2);
+                item.TotalDeduction = Math.Round(item.TotalDeduction, 2);
+                item.NetSalary = Math.Round(item.NetSalary, 2);
+
+                foreach (var key in item.Allowances.Keys.ToList())
+                    item.Allowances[key] = Math.Round(item.Allowances[key], 2);
+
+                foreach (var key in item.Deductions.Keys.ToList())
+                    item.Deductions[key] = Math.Round(item.Deductions[key], 2);
+            }
+        }
+
+        private static void ApplyPayTypeSummariesToHistory(
+            SalaryReportMonthHistoryViewModel history,
+            List<SalaryReportPayTypeViewModel> payTypes)
+        {
+            history.BasicSalary = Math.Round(payTypes.Sum(x => x.BasicSalary), 2);
+            history.OriginalBasicSalary = Math.Round(payTypes.Sum(x => x.OriginalBasicSalary), 2);
+            history.WithoutPayLeaveDays = Math.Round(payTypes.Sum(x => x.WithoutPayLeaveDays), 2);
+            history.TotalAllowance = Math.Round(payTypes.Sum(x => x.TotalAllowance), 2);
+            history.GrossSalary = Math.Round(payTypes.Sum(x => x.GrossSalary), 2);
+            history.TotalDeduction = Math.Round(payTypes.Sum(x => x.TotalDeduction), 2);
+            history.NetSalary = Math.Round(payTypes.Sum(x => x.NetSalary), 2);
+
+            foreach (var item in payTypes)
+            {
+                foreach (var component in item.Allowances)
+                {
+                    if (history.Allowances.ContainsKey(component.Key))
+                        history.Allowances[component.Key] += component.Value;
+                    else
+                        history.Allowances[component.Key] = component.Value;
+                }
+
+                foreach (var component in item.Deductions)
+                {
+                    if (history.Deductions.ContainsKey(component.Key))
+                        history.Deductions[component.Key] += component.Value;
+                    else
+                        history.Deductions[component.Key] = component.Value;
+                }
             }
         }
 

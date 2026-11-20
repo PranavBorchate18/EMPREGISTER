@@ -906,11 +906,6 @@
         }
 
         function historyHtml(item,colspan,doubleView){
-            /* Double View history only.
-               Single View is intentionally left unchanged.
-               The history rows use the SAME column structure as Double View:
-               Sr./Code/Name stay blank, Grade shows Month/Year,
-               then Basic, Type, totals and allowance/deduction components stay aligned. */
             if(!doubleView) return '';
 
             let c=Math.max(allowances.length,deductions.length);
@@ -929,17 +924,17 @@
                             ${esc(m.monthName)} ${m.year}
                             ${Number(m.withoutPayLeaveDays||0)>0 ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(m.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(m.originalBasicSalary)}</div>` : ''}
                         </td>
+                        <td rowspan="2" class="employee-info-cell text-center">-</td>
                         <td rowspan="2" class="employee-info-cell text-end fw-bold">${money(m.basicSalary)}</td>
                         <td class="row-type-allowance">Earnings</td>
                         <td class="text-end fw-bold">${money(m.totalAllowance)}</td>
                         <td class="text-end fw-bold">${money(m.grossSalary)}</td>
                         <td class="text-end fw-bold">${money(m.netSalary)}</td>`;
 
-                for(let j=0;j<c;j++)
-                    {
-                        const n=allowances[j];
-                        h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(m.allowances,n))}</td>`;
-                    }
+                for(let j=0;j<c;j++){
+                    const n=allowances[j];
+                    h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(m.allowances,n))}</td>`;
+                }
 
                 h+=`</tr><tr class="history-row d-none history-${item.employeeCode} deduction-row employee-separator">
                         <td class="history-blank"></td>
@@ -950,15 +945,12 @@
                         <td class="text-end fw-bold">${money(m.grossSalary)}</td>
                         <td class="text-end">-</td>`;
 
-                for(let j=0;j<c;j++)
-                    {
-                        const n=deductions[j];
-                        h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(m.deductions,n))}</td>`;
-                    }
-
+                for(let j=0;j<c;j++){
+                    const n=deductions[j];
+                    h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(m.deductions,n))}</td>`;
+                }
                 h+='</tr>';
             });
-
             return h;
         }
 
@@ -1046,196 +1038,133 @@
         }
 
         function single(){
+            const getPayTypes = x => (Array.isArray(x.payTypes) && x.payTypes.length)
+                ? x.payTypes
+                : [{
+                    payType: 1, payTypeName: 'Monthly Salary',
+                    basicSalary: x.basicSalary, originalBasicSalary: x.originalBasicSalary,
+                    withoutPayLeaveDays: x.withoutPayLeaveDays, withoutPayLeaveAmount: x.withoutPayLeaveAmount,
+                    allowances: x.allowances, totalAllowance: x.totalAllowance, grossSalary: x.grossSalary,
+                    deductions: x.deductions, totalDeduction: x.totalDeduction, netSalary: x.netSalary
+                }];
+
             let h='<table class="table table-bordered table-hover mb-0 salary-single-table"><thead>';
             h+='<tr><th rowspan="2">Sr.</th>';
             h+=`<th rowspan="2"><div class="mb-1">${showAllCheckboxHtml()}</div>Employee Code</th>`;
-            h+='<th rowspan="2">Employee Name</th><th rowspan="2">Grade</th>';
+            h+='<th rowspan="2">Employee Name</th><th rowspan="2">Grade</th><th rowspan="2">Pay Type</th>';
             h+=`<th class="income-header text-center" colspan="${1+allowances.length+2}">Allowances</th>`;
             h+=`<th class="deduction-header text-center" colspan="${deductions.length+1}">Deductions</th>`;
             h+='<th rowspan="2" class="text-end">Net Salary</th></tr>';
-
             h+='<tr><th class="income-header text-end">Basic</th>';
-
             allowances.forEach(n=>{
-                h+=`<th class="income-header text-end component-heading${componentCellClass('allowance',n)}">
-                        ${esc(n)}
-                        ${hideButtonHtml('allowance',n)}
-                    </th>`;
+                h+=`<th class="income-header text-end component-heading${componentCellClass('allowance',n)}">${esc(n)} ${hideButtonHtml('allowance',n)}</th>`;
             });
-
             h+='<th class="income-header text-end">Total Allowance</th><th class="income-header text-end">Salary</th>';
-
             deductions.forEach(n=>{
-                h+=`<th class="deduction-header text-end component-heading${componentCellClass('deduction',n)}">
-                        ${esc(n)}
-                        ${hideButtonHtml('deduction',n)}
-                    </th>`;
+                h+=`<th class="deduction-header text-end component-heading${componentCellClass('deduction',n)}">${esc(n)} ${hideButtonHtml('deduction',n)}</th>`;
             });
-
             h+='<th class="deduction-header text-end">Total Deduction</th></tr></thead><tbody>';
 
-            let cols=4+1+allowances.length+2+deductions.length+1+1;
-
+            let cols=5+1+allowances.length+2+deductions.length+1+1;
             data.forEach((x,i)=>{
-                h+=`<tr>
-                    <td>${i+1}</td>
-                    <td class="fw-bold">${x.employeeCode}</td>
-                    <td class="employee-name-toggle" data-code="${x.employeeCode}" title="Show / Hide Selected Period History">
-                        ${esc(x.employeeName)}
-                        ${Number(x.withoutPayLeaveDays||0)>0 ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(x.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(x.originalBasicSalary)}</div>` : ''}
-                    </td>
-                    <td>${esc(x.gradeName||'-')}</td>
-                    <td class="text-end fw-bold">${money(x.basicSalary)}</td>`;
+                const pts=getPayTypes(x);
+                pts.forEach((p,j)=>{
+                    const monthly=Number(p.payType||p.pay_type||1)===1;
+                    const wpl=monthly && Number(p.withoutPayLeaveDays||0)>0;
+                    h+='<tr>';
+                    if(j===0){
+                        h+=`<td rowspan="${pts.length}">${i+1}</td>
+                            <td rowspan="${pts.length}" class="fw-bold">${esc(x.employeeCode)}</td>
+                            <td rowspan="${pts.length}" class="employee-name-toggle" data-code="${esc(x.employeeCode)}" title="Show / Hide Selected Period History">
+                                ${esc(x.employeeName)}
+                                ${wpl ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(p.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(p.originalBasicSalary)}</div>` : ''}
+                            </td>
+                            <td rowspan="${pts.length}">${esc(x.gradeName||'-')}</td>`;
+                    }
+                    h+=`<td class="fw-semibold">${esc(p.payTypeName||p.pay_type_name||'Pay Type '+(p.payType||p.pay_type||''))}</td>
+                        <td class="text-end fw-bold">${money(p.basicSalary)}</td>`;
+                    allowances.forEach(n=>h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(p.allowances,n))}</td>`);
+                    h+=`<td class="text-end fw-bold">${money(p.totalAllowance)}</td>
+                        <td class="text-end fw-bold">${money(p.grossSalary)}</td>`;
+                    deductions.forEach(n=>h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(p.deductions,n))}</td>`);
+                    h+=`<td class="text-end fw-bold">${money(p.totalDeduction)}</td><td class="text-end fw-bold">${money(p.netSalary)}</td></tr>`;
+                });
 
-                allowances.forEach(n=>
-                    h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(x.allowances,n))}</td>`);
-
-                h+=`<td class="text-end fw-bold">${money(x.totalAllowance)}</td>
-                    <td class="text-end fw-bold">${money(x.grossSalary)}</td>`;
-
-                deductions.forEach(n=>
-                    h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(x.deductions,n))}</td>`);
-
-                h+=`<td class="text-end fw-bold">${money(x.totalDeduction)}</td>
-                    <td class="text-end fw-bold">${money(x.netSalary)}</td>
-                </tr>`;
-
-                h+=`<tr class="history-row d-none history-${x.employeeCode}">
-                        <td colspan="${cols}" class="history-title px-2 py-2">
-                            <strong>Selected Period History</strong>
-                        </td>
-                    </tr>`;
-
+                h+=`<tr class="history-row d-none history-${x.employeeCode}"><td colspan="${cols}" class="history-title px-2 py-2"><strong>Selected Period History</strong></td></tr>`;
                 h+=`<tr class="history-row d-none history-${x.employeeCode} history-column-head">
-                        <td class="history-blank"></td>
-                        <td class="history-blank"></td>
-                        <td class="history-blank"></td>
-                        <th class="history-month-year">Month / Year</th>
-                        <th class="income-header text-end">Basic</th>`;
-
-                allowances.forEach(n=>
-                    h+=`<th class="income-header text-end${componentCellClass('allowance',n)}">${esc(n)}</th>`);
-
-                h+=`<th class="income-header text-end">Total Allowance</th>
-                     <th class="income-header text-end">Salary</th>`;
-
-                deductions.forEach(n=>
-                    h+=`<th class="deduction-header text-end${componentCellClass('deduction',n)}">${esc(n)}</th>`);
-
-                h+=`<th class="deduction-header text-end">Total Deduction</th>
-                     <th class="text-end">Net Salary</th>
-                     </tr>`;
+                        <td class="history-blank"></td><td class="history-blank"></td><td class="history-blank"></td>
+                        <th class="history-month-year">Month / Year</th><th>Pay Type</th><th class="income-header text-end">Basic</th>`;
+                allowances.forEach(n=>h+=`<th class="income-header text-end${componentCellClass('allowance',n)}">${esc(n)}</th>`);
+                h+='<th class="income-header text-end">Total Allowance</th><th class="income-header text-end">Salary</th>';
+                deductions.forEach(n=>h+=`<th class="deduction-header text-end${componentCellClass('deduction',n)}">${esc(n)}</th>`);
+                h+='<th class="deduction-header text-end">Total Deduction</th><th class="text-end">Net Salary</th></tr>';
 
                 (x.history||[]).forEach(m=>{
                     h+=`<tr class="history-row d-none history-${x.employeeCode}">
-                            <td class="history-blank"></td>
-                            <td class="history-blank"></td>
-                            <td class="history-blank"></td>
-                            <td class="history-month-year">
-                                ${esc(m.monthName)} ${m.year}
-                                ${Number(m.withoutPayLeaveDays||0)>0 ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(m.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(m.originalBasicSalary)}</div>` : ''}
-                            </td>
+                            <td class="history-blank"></td><td class="history-blank"></td><td class="history-blank"></td>
+                            <td class="history-month-year">${esc(m.monthName)} ${m.year}</td><td>-</td>
                             <td class="text-end">${money(m.basicSalary)}</td>`;
-
-                    allowances.forEach(n=>
-                        h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(m.allowances,n))}</td>`);
-
-                    h+=`<td class="text-end fw-bold">${money(m.totalAllowance)}</td>
-                         <td class="text-end fw-bold">${money(m.grossSalary)}</td>`;
-
-                    deductions.forEach(n=>
-                        h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(m.deductions,n))}</td>`);
-
-                    h+=`<td class="text-end fw-bold">${money(m.totalDeduction)}</td>
-                         <td class="text-end fw-bold">${money(m.netSalary)}</td>
-                         </tr>`;
+                    allowances.forEach(n=>h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(m.allowances,n))}</td>`);
+                    h+=`<td class="text-end fw-bold">${money(m.totalAllowance)}</td><td class="text-end fw-bold">${money(m.grossSalary)}</td>`;
+                    deductions.forEach(n=>h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(m.deductions,n))}</td>`);
+                    h+=`<td class="text-end fw-bold">${money(m.totalDeduction)}</td><td class="text-end fw-bold">${money(m.netSalary)}</td></tr>`;
                 });
             });
-
             setReportHtml(h+'</tbody></table>');
         }
 
         function doubleRow(){
+            const getPayTypes = x => (Array.isArray(x.payTypes) && x.payTypes.length)
+                ? x.payTypes
+                : [{
+                    payType: 1, payTypeName: 'Monthly Salary',
+                    basicSalary: x.basicSalary, originalBasicSalary: x.originalBasicSalary,
+                    withoutPayLeaveDays: x.withoutPayLeaveDays, allowances: x.allowances,
+                    totalAllowance: x.totalAllowance, grossSalary: x.grossSalary,
+                    deductions: x.deductions, totalDeduction: x.totalDeduction, netSalary: x.netSalary
+                }];
             let c=Math.max(allowances.length,deductions.length),
-                cols=9+c,
+                cols=10+c,
                 h='<table class="table table-bordered table-hover mb-0"><thead><tr class="income-header"><th>Sr.</th>';
-
             h+=`<th><div class="mb-1">${showAllCheckboxHtml()}</div>Employee Code</th>`;
-            h+='<th>Employee Name</th><th>Grade</th><th>Basic</th><th>Type</th><th>Total</th><th>Salary</th><th>Net Salary</th>';
-
+            h+='<th>Employee Name</th><th>Grade</th><th>Pay Type</th><th>Basic</th><th>Type</th><th>Total</th><th>Salary</th><th>Net Salary</th>';
             for(let i=0;i<c;i++){
-                if(i<allowances.length){
-                    const n=allowances[i];
-                    h+=`<th class="component-heading${componentCellClass('allowance',n)}">
-                            ${esc(n)}
-                            ${hideButtonHtml('allowance',n)}
-                        </th>`;
-                }else{
-                    h+='<th>-</th>';
-                }
+                if(i<allowances.length){const n=allowances[i];h+=`<th class="component-heading${componentCellClass('allowance',n)}">${esc(n)} ${hideButtonHtml('allowance',n)}</th>`;}
+                else h+='<th>-</th>';
             }
-
-            h+='</tr><tr class="deduction-header"><th colspan="6">Deduction</th><th>Total Deduction</th><th>Salary</th><th>Net Salary</th>';
-
+            h+='</tr><tr class="deduction-header"><th colspan="7">Deduction</th><th>Total Deduction</th><th>Salary</th><th>Net Salary</th>';
             for(let i=0;i<c;i++){
-                if(i<deductions.length){
-                    const n=deductions[i];
-                    h+=`<th class="component-heading${componentCellClass('deduction',n)}">
-                            ${esc(n)}
-                            ${hideButtonHtml('deduction',n)}
-                        </th>`;
-                }else{
-                    h+='<th>-</th>';
-                }
+                if(i<deductions.length){const n=deductions[i];h+=`<th class="component-heading${componentCellClass('deduction',n)}">${esc(n)} ${hideButtonHtml('deduction',n)}</th>`;}
+                else h+='<th>-</th>';
             }
-
             h+='</tr></thead><tbody>';
 
             data.forEach((x,i)=>{
-                h+=`<tr class="earnings-row">
-                    <td rowspan="2" class="employee-info-cell">${i+1}</td>
-                    <td rowspan="2" class="employee-info-cell fw-bold">${x.employeeCode}</td>
-                    <td rowspan="2"
-                        class="employee-info-cell employee-name-toggle"
-                        data-code="${x.employeeCode}"
-                        title="Show / Hide Selected Period History">
-                        ${esc(x.employeeName)}
-                        ${Number(x.withoutPayLeaveDays||0)>0 ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(x.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(x.originalBasicSalary)}</div>` : ''}
-                    </td>
-                    <td rowspan="2" class="employee-info-cell">${esc(x.gradeName||'-')}</td>
-                    <td rowspan="2" class="employee-info-cell text-end">${money(x.basicSalary)}</td>
-                    <td class="row-type-allowance">Earnings</td>
-                    <td class="text-end fw-bold">${money(x.totalAllowance)}</td>
-                    <td class="text-end fw-bold">${money(x.grossSalary)}</td>
-                    <td class="text-end fw-bold">${money(x.netSalary)}</td>`;
-
-                for(let j=0;j<c;j++){
-                    if(j<allowances.length){
-                        const n=allowances[j];
-                        h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(x.allowances,n))}</td>`;
-                    }else{
-                        h+='<td>-</td>';
+                const pts=getPayTypes(x);
+                pts.forEach((p,j)=>{
+                    const monthly=Number(p.payType||p.pay_type||1)===1;
+                    const wpl=monthly && Number(p.withoutPayLeaveDays||0)>0;
+                    h+='<tr class="earnings-row">';
+                    if(j===0){
+                        h+=`<td rowspan="${pts.length*2}" class="employee-info-cell">${i+1}</td>
+                            <td rowspan="${pts.length*2}" class="employee-info-cell fw-bold">${esc(x.employeeCode)}</td>
+                            <td rowspan="${pts.length*2}" class="employee-info-cell employee-name-toggle" data-code="${esc(x.employeeCode)}" title="Show / Hide Selected Period History">
+                                ${esc(x.employeeName)}
+                                ${wpl ? `<div class="small text-danger fw-semibold mt-1">WPL: ${Number(p.withoutPayLeaveDays).toFixed(1).replace(/\.0$/, '')} Day(s)</div><div class="small text-muted fw-semibold">Original Basic: ₹${money(p.originalBasicSalary)}</div>` : ''}
+                            </td>
+                            <td rowspan="${pts.length*2}" class="employee-info-cell">${esc(x.gradeName||'-')}</td>`;
                     }
-                }
-
-                h+='</tr><tr class="deduction-row employee-separator">';
-                h+='<td class="row-type-deduction">Deduction</td>';
-                h+='<td class="text-end fw-bold">'+money(x.totalDeduction)+'</td>';
-                h+='<td class="text-end fw-bold">'+money(x.grossSalary)+'</td>';
-                h+='<td class="text-end">-</td>';
-
-                for(let j=0;j<c;j++){
-                    if(j<deductions.length){
-                        const n=deductions[j];
-                        h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(x.deductions,n))}</td>`;
-                    }else{
-                        h+='<td>-</td>';
-                    }
-                }
-
-                h+='</tr>'+historyHtml(x,cols,true);
+                    h+=`<td rowspan="2" class="employee-info-cell fw-semibold">${esc(p.payTypeName||p.pay_type_name||'Pay Type '+(p.payType||p.pay_type||''))}</td>
+                        <td rowspan="2" class="employee-info-cell text-end">${money(p.basicSalary)}</td>
+                        <td class="row-type-allowance">Earnings</td><td class="text-end fw-bold">${money(p.totalAllowance)}</td>
+                        <td class="text-end fw-bold">${money(p.grossSalary)}</td><td class="text-end fw-bold">${money(p.netSalary)}</td>`;
+                    for(let k=0;k<c;k++){if(k<allowances.length){const n=allowances[k];h+=`<td class="text-end${componentCellClass('allowance',n)}">${money(dv(p.allowances,n))}</td>`;}else h+='<td>-</td>';}
+                    h+='</tr><tr class="deduction-row employee-separator"><td class="row-type-deduction">Deduction</td><td class="text-end fw-bold">'+money(p.totalDeduction)+'</td><td class="text-end fw-bold">'+money(p.grossSalary)+'</td><td class="text-end">-</td>';
+                    for(let k=0;k<c;k++){if(k<deductions.length){const n=deductions[k];h+=`<td class="text-end${componentCellClass('deduction',n)}">${money(dv(p.deductions,n))}</td>`;}else h+='<td>-</td>';}
+                    h+='</tr>';
+                });
+                h+=historyHtml(x,cols,true);
             });
-
             setReportHtml(h+'</tbody></table>');
         }
 

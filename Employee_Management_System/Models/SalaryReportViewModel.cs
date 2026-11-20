@@ -65,16 +65,15 @@ namespace Employee_Management_System.Models
 
         public string GradeName { get; set; } = "";
 
+        // Combined totals across all Pay Types
         public double BasicSalary { get; set; }
 
         public double OriginalBasicSalary { get; set; }
 
         public double WithoutPayLeaveDays { get; set; }
 
-        public double WithoutPayLeaveAmount =>
-            WithoutPayLeaveDays > 0
-                ? Math.Round(Math.Max(0, OriginalBasicSalary - BasicSalary), 2)
-                : 0;
+        // WPL Amount
+        public double WithoutPayLeaveAmount { get; set; }
 
         public Dictionary<string, double> Allowances { get; set; } = new();
 
@@ -88,7 +87,44 @@ namespace Employee_Management_System.Models
 
         public double NetSalary { get; set; }
 
+        // Separate Pay Type details
+        public List<SalaryReportPayTypeViewModel> PayTypes { get; set; } = new();
+
+        // Employee-level monthly history
         public List<SalaryReportMonthHistoryViewModel> History { get; set; } = new();
+    }
+
+    public class SalaryReportPayTypeViewModel
+    {
+        // 1 = Monthly Salary
+        // 2 = Bonus
+        // 3 = Additional Pay
+        // 4 = Arrears
+
+        public int PayType { get; set; }
+
+        public string PayTypeName { get; set; } = "";
+
+        public double BasicSalary { get; set; }
+
+        public double OriginalBasicSalary { get; set; }
+
+        public double WithoutPayLeaveDays { get; set; }
+
+        // WPL Amount
+        public double WithoutPayLeaveAmount { get; set; }
+
+        public Dictionary<string, double> Allowances { get; set; } = new();
+
+        public double TotalAllowance { get; set; }
+
+        public double GrossSalary { get; set; }
+
+        public Dictionary<string, double> Deductions { get; set; } = new();
+
+        public double TotalDeduction { get; set; }
+
+        public double NetSalary { get; set; }
     }
 
     public class SalaryReportMonthHistoryViewModel
@@ -105,9 +141,11 @@ namespace Employee_Management_System.Models
 
         public double WithoutPayLeaveDays { get; set; }
 
+        // Automatically calculated WPL Amount
         public double WithoutPayLeaveAmount =>
             WithoutPayLeaveDays > 0
-                ? Math.Round(Math.Max(0, OriginalBasicSalary - BasicSalary), 2)
+                ? Math.Round(
+                    Math.Max(0, OriginalBasicSalary - BasicSalary), 2)
                 : 0;
 
         public Dictionary<string, double> Allowances { get; set; } = new();
