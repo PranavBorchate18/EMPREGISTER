@@ -1,4 +1,5 @@
-﻿using Employee_Management_System.Models;
+﻿
+using Employee_Management_System.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Employee_Management_System.Data
@@ -11,11 +12,9 @@ namespace Employee_Management_System.Data
         {
         }
 
+        // Organisation Master
         public DbSet<OrganisationMaster> OrganisationMasters
-        {
-            get;
-            set;
-        }
+            => Set<OrganisationMaster>();
 
         protected override void OnModelCreating(
             ModelBuilder modelBuilder)
@@ -24,29 +23,111 @@ namespace Employee_Management_System.Data
 
             modelBuilder.Entity<OrganisationMaster>(entity =>
             {
+                // =====================================
+                // TABLE
+                // =====================================
+
                 entity.ToTable("OrganisationMaster", "dbo");
+
+                // =====================================
+                // PRIMARY KEY
+                // =====================================
 
                 entity.HasKey(x => x.Code);
 
+                // =====================================
+                // ORGANISATION CODE
+                // =====================================
+
                 entity.Property(x => x.Code)
                     .HasColumnName("Code")
-                    .HasMaxLength(20)
+                    .HasMaxLength(50)
                     .IsRequired()
                     .ValueGeneratedNever();
+
+                // =====================================
+                // ORGANISATION NAME
+                // SQL COLUMN: Name
+                // =====================================
+
+                entity.Property(x => x.OrganisationName)
+                    .HasColumnName("Name")
+                    .HasMaxLength(200)
+                    .IsRequired(false);
+
+                // =====================================
+                // DATABASE NAME
+                // =====================================
 
                 entity.Property(x => x.DatabaseName)
                     .HasColumnName("DatabaseName")
                     .HasMaxLength(128)
-                    .IsRequired();
+                    .IsRequired(false);
 
-                entity.Property(x => x.OrganisationName)
-                    .HasColumnName("OrganisationName")
-                    .HasMaxLength(200)
-                    .IsRequired();
+                // =====================================
+                // APP LOGIN PREFIX
+                // =====================================
+
+                entity.Property(x => x.AppLoginPrefix)
+                    .HasColumnName("APP LOGIN PREFIX")
+                    .HasMaxLength(50)
+                    .IsRequired(false);
+
+                // =====================================
+                // ORGANISATION IMAGE / BANK LOGO
+                // =====================================
 
                 entity.Property(x => x.Image)
                     .HasColumnName("image")
+                    .HasColumnType("nvarchar(max)")
                     .IsRequired(false);
+
+                // =====================================
+                // ADDRESS
+                // =====================================
+
+                entity.Property(x => x.Address)
+                    .HasColumnName("Address")
+                    .HasMaxLength(500)
+                    .IsRequired(false);
+
+                // =====================================
+                // CONTACT PERSON
+                // =====================================
+
+                entity.Property(x => x.ContactPerson)
+                    .HasColumnName("Contact Person")
+                    .HasMaxLength(200)
+                    .IsRequired(false);
+
+                // =====================================
+                // CONTACT NUMBER
+                // =====================================
+
+                entity.Property(x => x.ContactNo)
+                    .HasColumnName("Contact No")
+                    .HasMaxLength(20)
+                    .IsRequired(false);
+
+                // =====================================
+                // EMAIL ID
+                // =====================================
+
+                entity.Property(x => x.EmailId)
+                    .HasColumnName("Email ID")
+                    .HasMaxLength(150)
+                    .IsRequired(false);
+
+                // =====================================
+                // INDEXES
+                // =====================================
+
+                entity.HasIndex(x => x.OrganisationName)
+                    .HasDatabaseName("IX_OrganisationMaster_Name");
+
+                // DatabaseName unique index intentionally
+                // omitted here to avoid migration failure
+                // if legacy rows contain duplicate or NULL values.
             });
         }
     }

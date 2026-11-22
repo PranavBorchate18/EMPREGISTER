@@ -1,4 +1,5 @@
-﻿using Employee_Management_System.Data;
+﻿
+using Employee_Management_System.Data;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,8 +14,9 @@ namespace Employee_Management_System.Controllers
         private readonly IConfiguration _configuration;
         private readonly ActiveSessionService _activeSessions;
 
-        // TEMPORARY DIAGNOSTIC (Development only) - see Status() below.
-        private static string _lastPost = "No POST received since the app started.";
+        // Temporary diagnostic - Development only
+        private static string _lastPost =
+            "No POST received since the app started.";
 
         public OrganisationController(
             OrganisationDbContext context,
@@ -28,13 +30,18 @@ namespace Employee_Management_System.Controllers
             _activeSessions = activeSessions;
         }
 
+        // ==========================================
+        // ORGANISATION SELECTION - GET
+        // ==========================================
+
         [HttpGet]
         public IActionResult Index()
         {
             _logger.LogInformation(
                 "Organisation Selection GET called.");
 
-            if (HttpContext.Session.GetString("OrganisationCode") != null)
+            if (!string.IsNullOrWhiteSpace(
+                HttpContext.Session.GetString("OrganisationCode")))
             {
                 _logger.LogInformation(
                     "Organisation already selected. Redirecting to Login.");
@@ -45,17 +52,24 @@ namespace Employee_Management_System.Controllers
             return View();
         }
 
+        // ==========================================
+        // ORGANISATION SELECTION - POST
+        // ==========================================
+
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Index(string? code)
         {
+            var ct = HttpContext.RequestAborted;
+
             _logger.LogInformation(
                 "Organisation Selection POST called. Code: {Code}",
                 code);
 
             code = OrganisationDatabaseHelper.NormalizeCode(code);
 
-            _lastPost = $"{DateTime.Now:HH:mm:ss} POST received, code={code}";
+            _lastPost =
+                $"{DateTime.Now:HH:mm:ss} POST received, code={code}";
 
             if (!OrganisationDatabaseHelper.IsValidCode(code))
             {
@@ -67,43 +81,75 @@ namespace Employee_Management_System.Controllers
 
             try
             {
-                // STEP 1: OrganisationDB Validation
+                // --------------------------------------
+                // STEP 1: ORGANISATION MASTER VALIDATION
+                // --------------------------------------
+
                 _logger.LogInformation(
-                    "Checking OrganisationDB for Code: {Code}", code);
+                    "Checking OrganisationDB for Code: {Code}",
+                    code);
 
                 var organisation = await _context.OrganisationMasters
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(x => x.Code == code);
+                    .FirstOrDefaultAsync(
+                        x => x.Code == code,
+                        ct);
 
                 if (organisation == null)
                 {
                     _logger.LogWarning(
-                        "Invalid Organisation Code: {Code}", code);
+                        "Invalid Organisation Code: {Code}",
+                        code);
 
-                    _lastPost += " -> code NOT found in OrganisationMaster";
+                    _lastPost +=
+                        " -> Code NOT found in OrganisationMaster";
+
                     ViewBag.Error = "Invalid Organisation Code.";
+
                     return View();
                 }
 
-                // STEP 2: Select Database
-                // The database name comes from OrganisationMaster.DatabaseName.
-                string databaseName = organisation.DatabaseName?.Trim() ?? "";
+                // --------------------------------------
+                // STEP 2: VALIDATE DATABASE NAME
+                // --------------------------------------
 
-                if (!OrganisationDatabaseHelper.IsValidDatabaseName(databaseName))
+                string databaseName =
+                    organisation.DatabaseName?.Trim() ?? "";
+
+                if (!OrganisationDatabaseHelper.IsValidDatabaseName(
+                    databaseName))
                 {
                     _logger.LogError(
-                        "Organisation {Code} has an invalid DatabaseName '{Db}'.",
-                        code, databaseName);
+                        "Organisation {Code} has invalid DatabaseName.",
+                        code);
 
                     ViewBag.Error =
                         "Database is not configured for this organisation.";
+
+                    return View();
+                }
+
+                if (string.IsNullOrWhiteSpace(
+                    organisation.OrganisationName))
+                {
+                    _logger.LogWarning(
+                        "Organisation Name is missing for Code {Code}.",
+                        code);
+
+                    ViewBag.Error =
+                        "Organisation details are incomplete. Contact administrator.";
+
                     return View();
                 }
 
                 _logger.LogInformation(
-                    "Selected Database: {DatabaseName}", databaseName);
+                    "Selected Database: {DatabaseName}",
+                    databaseName);
 
-                // STEP 3: Get Connection String
+                // --------------------------------------
+                // STEP 3: GET BASE CONNECTION STRING
+                // --------------------------------------
+
                 string? baseConnectionString =
                     _configuration.GetConnectionString("DefaultConnection");
 
@@ -118,18 +164,47 @@ namespace Employee_Management_System.Controllers
                         baseConnectionString,
                         databaseName);
 
-                // STEP 4: Verify Database Connection
+                // --------------------------------------
+                // STEP 4: VERIFY DATABASE CONNECTION
+                // --------------------------------------
+
+                _logger.LogInformation(
+                    "Verifying database connection for {DatabaseName}.",
+                    databaseName);
+
                 await using (var connection =
                     new SqlConnection(organisationConnectionString))
                 {
-                    await connection.OpenAsync();
+                    await connection.OpenAsync(ct);
+
+                    await using var command =
+                        connection.CreateCommand();
+
+                    command.CommandText = "SELECT DB_NAME();";
+                    command.CommandTimeout = 30;
+
+                    string connectedDatabase =
+                        Convert.ToString(
+                            await command.ExecuteScalarAsync(ct)) ?? "";
+
+                    if (!string.Equals(
+                        connectedDatabase,
+                        databaseName,
+                        StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            "Connected database does not match the selected organisation.");
+                    }
 
                     _logger.LogInformation(
                         "Database connection successful: {DatabaseName}",
-                        databaseName);
+                        connectedDatabase);
                 }
 
-                // STEP 5: Remove Previous Active Session
+                // --------------------------------------
+                // STEP 5: REMOVE PREVIOUS ACTIVE SESSION
+                // --------------------------------------
+
                 string? oldLoginId =
                     HttpContext.Session.GetString("LoginId");
 
@@ -151,7 +226,10 @@ namespace Employee_Management_System.Controllers
                         oldToken);
                 }
 
-                // STEP 6: Clear Old Login Information
+                // --------------------------------------
+                // STEP 6: CLEAR OLD LOGIN INFORMATION
+                // --------------------------------------
+
                 HttpContext.Session.Remove("LoginId");
                 HttpContext.Session.Remove("UserName");
                 HttpContext.Session.Remove("MarathiName");
@@ -160,7 +238,10 @@ namespace Employee_Management_System.Controllers
                 HttpContext.Session.Remove("WorkingDate");
                 HttpContext.Session.Remove("ActiveSessionToken");
 
-                // STEP 7: Save New Organisation Information
+                // --------------------------------------
+                // STEP 7: SAVE NEW ORGANISATION DETAILS
+                // --------------------------------------
+
                 HttpContext.Session.SetString(
                     "OrganisationCode",
                     organisation.Code);
@@ -173,17 +254,32 @@ namespace Employee_Management_System.Controllers
                     "OrganisationName",
                     organisation.OrganisationName);
 
-                // Make sure the session is stored before the redirect.
+                // Commit session before redirect
                 await HttpContext.Session.CommitAsync();
 
                 _logger.LogInformation(
-                    "Organisation selected successfully. Code: {Code}, Name: {Name}. Redirecting to Login.",
+                    "Organisation selected successfully. Code: {Code}, Name: {Name}.",
                     organisation.Code,
                     organisation.OrganisationName);
 
-                // STEP 8: Redirect to Login
-                _lastPost += " -> SUCCESS, session saved, redirecting to /Account/Login";
+                _lastPost +=
+                    " -> SUCCESS, session saved, redirecting to /Account/Login";
+
+                // --------------------------------------
+                // STEP 8: REDIRECT TO LOGIN
+                // --------------------------------------
+
                 return RedirectToAction("Login", "Account");
+            }
+            catch (OperationCanceledException)
+            {
+                _logger.LogWarning(
+                    "Organisation selection request was cancelled.");
+
+                ViewBag.Error =
+                    "Request was cancelled. Please try again.";
+
+                return View();
             }
             catch (SqlException ex)
             {
@@ -192,9 +288,9 @@ namespace Employee_Management_System.Controllers
                     "SQL error while selecting Organisation Code: {Code}",
                     code);
 
-                _lastPost += $" -> SQL error {ex.Number}: {ex.Message}";
+                _lastPost +=
+                    $" -> SQL error {ex.Number}: {ex.Message}";
 
-                // 4060 = database does not exist / cannot be opened by this login.
                 ViewBag.Error = ex.Number == 4060
                     ? "The database for this organisation does not exist or is not accessible."
                     : "Database connection failed. Please contact the administrator.";
@@ -208,9 +304,9 @@ namespace Employee_Management_System.Controllers
                     "Error while selecting Organisation Code: {Code}",
                     code);
 
-                _lastPost += $" -> {ex.GetType().Name}: {ex.Message}";
+                _lastPost +=
+                    $" -> {ex.GetType().Name}: {ex.Message}";
 
-                // Details stay in the server log; never show them to the browser.
                 ViewBag.Error =
                     "Unable to continue. Please contact the administrator.";
 
@@ -218,9 +314,11 @@ namespace Employee_Management_System.Controllers
             }
         }
 
-        // TEMPORARY DIAGNOSTIC: open /Organisation/Status in the same browser after
-        // pressing Continue. Works only when ASPNETCORE_ENVIRONMENT = Development.
-        // Delete this action once the problem is solved.
+        // ==========================================
+        // TEMPORARY DIAGNOSTIC
+        // DEVELOPMENT ONLY
+        // ==========================================
+
         [HttpGet]
         public IActionResult Status()
         {
@@ -231,22 +329,45 @@ namespace Employee_Management_System.Controllers
                 return NotFound();
 
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("Last POST to Organisation/Index : " + _lastPost);
-            sb.AppendLine("Session available               : " + HttpContext.Session.IsAvailable);
-            sb.AppendLine("Session Id                      : " + HttpContext.Session.Id);
-            sb.AppendLine("Session cookie sent by browser  : " +
-                Request.Cookies.ContainsKey(".EmployeeManagement.Session"));
-            sb.AppendLine("OrganisationCode in session     : " +
+
+            sb.AppendLine(
+                "Last POST to Organisation/Index : " + _lastPost);
+
+            sb.AppendLine(
+                "Session available               : " +
+                HttpContext.Session.IsAvailable);
+
+            sb.AppendLine(
+                "Session Id                      : " +
+                HttpContext.Session.Id);
+
+            sb.AppendLine(
+                "Session cookie sent by browser  : " +
+                Request.Cookies.ContainsKey(
+                    ".EmployeeManagement.Session"));
+
+            sb.AppendLine(
+                "OrganisationCode in session     : " +
                 (HttpContext.Session.GetString("OrganisationCode") ?? "(none)"));
-            sb.AppendLine("OrganisationName in session     : " +
+
+            sb.AppendLine(
+                "OrganisationName in session     : " +
                 (HttpContext.Session.GetString("OrganisationName") ?? "(none)"));
+
+            sb.AppendLine(
+                "OrganisationDatabase in session : " +
+                (HttpContext.Session.GetString("OrganisationDatabase") ?? "(none)"));
 
             return Content(sb.ToString(), "text/plain");
         }
 
+        // ==========================================
+        // CHANGE ORGANISATION
+        // ==========================================
+
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public IActionResult ChangeOrganisation()
+        public async Task<IActionResult> ChangeOrganisation()
         {
             string? loginId =
                 HttpContext.Session.GetString("LoginId");
@@ -270,6 +391,8 @@ namespace Employee_Management_System.Controllers
             }
 
             HttpContext.Session.Clear();
+
+            await HttpContext.Session.CommitAsync();
 
             return RedirectToAction("Index");
         }

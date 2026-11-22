@@ -6,69 +6,142 @@ using Microsoft.Data.SqlClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// MVC
-builder.Services.AddControllersWithViews();
+// ==========================================
+// CONNECTION STRINGS
+// ==========================================
 
-// Data Protection and URL Protection
-builder.Services.AddDataProtection();
-builder.Services.AddSingleton<UrlEncryptionService>();
+var organisationConnectionString =
+    builder.Configuration.GetConnectionString("OrganisationConnection");
 
-// HTTP Context Accessor
-builder.Services.AddHttpContextAccessor();
-
-// Organisation Database Connection
-builder.Services.AddDbContext<OrganisationDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("OrganisationConnection")));
-
-// Main Application Database - Dynamic Connection
 var mainConnectionString =
     builder.Configuration.GetConnectionString("DefaultConnection");
 
-builder.Services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
+if (string.IsNullOrWhiteSpace(organisationConnectionString))
 {
-    var httpContext = serviceProvider
-        .GetRequiredService<IHttpContextAccessor>()
-        .HttpContext;
+    throw new InvalidOperationException(
+        "OrganisationConnection is missing in appsettings.json.");
+}
 
-    var organisationDatabase =
-        httpContext?.Session.GetString("OrganisationDatabase");
+if (string.IsNullOrWhiteSpace(mainConnectionString))
+{
+    throw new InvalidOperationException(
+        "DefaultConnection is missing in appsettings.json.");
+}
 
-    if (string.IsNullOrWhiteSpace(organisationDatabase) ||
-        !OrganisationDatabaseHelper.IsValidDatabaseName(organisationDatabase))
-    {
-        throw new InvalidOperationException(
-            "Please select an organisation before accessing the application database.");
-    }
+// ==========================================
+// MVC AND AUTHORIZATION
+// ==========================================
 
-    // Database name is generated on the server from the validated
-    // Organisation Code stored in Session (never taken from the browser).
+builder.Services.AddControllersWithViews();
+builder.Services.AddAuthorization();
+
+// ==========================================
+// DATA PROTECTION AND URL PROTECTION
+// ==========================================
+
+builder.Services.AddDataProtection();
+
+builder.Services.AddSingleton<UrlEncryptionService>();
+
+// ==========================================
+// HTTP CONTEXT ACCESSOR
+// ==========================================
+
+builder.Services.AddHttpContextAccessor();
+
+// ==========================================
+// ORGANISATION DATABASE
+// ==========================================
+
+builder.Services.AddDbContext<OrganisationDbContext>(options =>
+{
     options.UseSqlServer(
-        OrganisationDatabaseHelper.BuildConnectionString(
-            mainConnectionString!,
-            organisationDatabase));
+        organisationConnectionString,
+        sqlOptions =>
+        {
+            sqlOptions.CommandTimeout(120);
+        });
 });
 
-// Session
+// ==========================================
+// MAIN APPLICATION DATABASE - DYNAMIC
+// ==========================================
+
+builder.Services.AddDbContext<ApplicationDbContext>(
+    (serviceProvider, options) =>
+    {
+        var httpContext = serviceProvider
+            .GetRequiredService<IHttpContextAccessor>()
+            .HttpContext;
+
+        var organisationDatabase =
+            httpContext?.Session.GetString("OrganisationDatabase");
+
+        if (string.IsNullOrWhiteSpace(organisationDatabase) ||
+            !OrganisationDatabaseHelper.IsValidDatabaseName(
+                organisationDatabase))
+        {
+            throw new InvalidOperationException(
+                "Please select an organisation before accessing the application database.");
+        }
+
+        string dynamicConnectionString =
+            OrganisationDatabaseHelper.BuildConnectionString(
+                mainConnectionString,
+                organisationDatabase);
+
+        options.UseSqlServer(
+            dynamicConnectionString,
+            sqlOptions =>
+            {
+                sqlOptions.CommandTimeout(120);
+            });
+    });
+
+// ==========================================
+// SESSION
+// ==========================================
+
 builder.Services.AddDistributedMemoryCache();
 
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromMinutes(30);
+
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+
     options.Cookie.Name = ".EmployeeManagement.Session";
+
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy =
+        builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
 });
 
-// Active Session Service
+// ==========================================
+// ACTIVE SESSION SERVICE
+// ==========================================
+
 builder.Services.AddSingleton<ActiveSessionService>();
 
-// Organisation creation (new database provisioning)
+// ==========================================
+// ORGANISATION DATABASE PROVISIONING
+// ==========================================
+
 builder.Services.AddScoped<OrganisationProvisioningService>();
+
+// ==========================================
+// BUILD APPLICATION
+// ==========================================
 
 var app = builder.Build();
 
-// Error Handling
+// ==========================================
+// ERROR HANDLING
+// ==========================================
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -76,26 +149,53 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
 app.UseStaticFiles();
 
-// IMPORTANT: Session must be available before URL Protection.
+// ==========================================
+// SESSION MIDDLEWARE
+// ==========================================
+
 app.UseSession();
 
-// IMPORTANT: URL Protection must execute before Routing.
-// It rewrites /p/{token} into the original MVC URL.
+// ==========================================
+// URL PROTECTION
+// ==========================================
+
 app.UseMiddleware<UrlProtectionMiddleware>();
 
-// Routing
+// ==========================================
+// ROUTING
+// ==========================================
+
 app.UseRouting();
 
-// Organisation and Login Session Validation
+// ==========================================
+// ORGANISATION AND LOGIN SESSION VALIDATION
+// ==========================================
+
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
 
-    // Organisation Selection Page.
-    // The site root "/" also maps to Organisation/Index (default route), so it
-    // must be allowed without a selected organisation as well.
+    // --------------------------------------
+    // ADMIN ROUTES
+    // --------------------------------------
+
+    // Admin login and dashboard use their own
+    // AdminAuthenticated session flag.
+    if (path.StartsWithSegments(
+        "/Admin",
+        StringComparison.OrdinalIgnoreCase))
+    {
+        await next();
+        return;
+    }
+
+    // --------------------------------------
+    // ORGANISATION SELECTION PAGE
+    // --------------------------------------
+
     if (path.Value == "/" ||
         path.StartsWithSegments(
             "/Organisation",
@@ -105,7 +205,10 @@ app.Use(async (context, next) =>
         return;
     }
 
-    // Error Page
+    // --------------------------------------
+    // ERROR PAGE
+    // --------------------------------------
+
     if (path.StartsWithSegments(
         "/Home/Error",
         StringComparison.OrdinalIgnoreCase))
@@ -114,26 +217,32 @@ app.Use(async (context, next) =>
         return;
     }
 
-    // Organisation Selection Required
+    // --------------------------------------
+    // ORGANISATION SELECTION REQUIRED
+    // --------------------------------------
+
     var organisationCode =
         context.Session.GetString("OrganisationCode");
 
     if (string.IsNullOrWhiteSpace(organisationCode))
     {
-        // Diagnostic: shows in Visual Studio Output why the user was sent back.
         context.RequestServices
             .GetRequiredService<ILoggerFactory>()
             .CreateLogger("OrganisationGuard")
             .LogWarning(
-                "No OrganisationCode in session for {Path}. Session cookie received by server: {HasCookie}",
+                "No OrganisationCode in session for {Path}. Session cookie received: {HasCookie}",
                 path,
-                context.Request.Cookies.ContainsKey(".EmployeeManagement.Session"));
+                context.Request.Cookies.ContainsKey(
+                    ".EmployeeManagement.Session"));
 
         context.Response.Redirect("/Organisation/Index");
         return;
     }
 
-    // Login, Logout and Takeover Pages
+    // --------------------------------------
+    // LOGIN / LOGOUT / TAKEOVER PAGES
+    // --------------------------------------
+
     if (path.StartsWithSegments(
             "/Account/Login",
             StringComparison.OrdinalIgnoreCase) ||
@@ -148,7 +257,10 @@ app.Use(async (context, next) =>
         return;
     }
 
-    // Validate Active Login Session
+    // --------------------------------------
+    // ACTIVE LOGIN SESSION VALIDATION
+    // --------------------------------------
+
     string? loginId =
         context.Session.GetString("LoginId");
 
@@ -175,6 +287,7 @@ app.Use(async (context, next) =>
         context.Session.Remove("WorkingDate");
         context.Session.Remove("ActiveSessionToken");
 
+        // AJAX request
         if (string.Equals(
             context.Request.Headers["X-Requested-With"].ToString(),
             "XMLHttpRequest",
@@ -200,11 +313,22 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// ==========================================
+// AUTHORIZATION
+// ==========================================
+
 app.UseAuthorization();
 
-// Default Route
+// ==========================================
+// DEFAULT ROUTE
+// ==========================================
+
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Organisation}/{action=Index}/{id?}");
+
+// ==========================================
+// RUN
+// ==========================================
 
 app.Run();

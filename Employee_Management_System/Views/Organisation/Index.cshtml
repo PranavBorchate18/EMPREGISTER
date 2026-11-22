@@ -33,6 +33,15 @@
             -webkit-font-smoothing: antialiased;
         }
 
+        .admin-link {
+            position: fixed;
+            top: 24px;
+            right: 30px;
+            z-index: 1000;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+
         .organisation-card {
             width: 100%;
             max-width: 440px;
@@ -83,41 +92,79 @@
                 background: #165a98;
             }
 
+            .btn-continue:disabled {
+                opacity: .75;
+                cursor: not-allowed;
+            }
+
         .form-control:focus {
             border-color: #1d6fb8;
             box-shadow: 0 0 0 .2rem rgba(29, 111, 184, .2);
+        }
+
+        @@media (max-width: 480px) {
+            .organisation-card {
+                padding: 30px 22px;
+            }
+
+            .admin-link {
+                top: 12px;
+                right: 12px;
+            }
         }
     </style>
 </head>
 
 <body>
 
+    <!-- ADMIN LOGIN -->
+
+    <a asp-controller="Admin"
+       asp-action="Login"
+       class="btn btn-outline-primary admin-link px-3">
+
+        <i class="bi bi-shield-lock me-1"></i>
+        Admin
+
+    </a>
+
+    <!-- ORGANISATION CARD -->
+
     <div class="organisation-card">
 
         <div class="text-center">
+
             <div class="organisation-icon">
                 <i class="bi bi-building"></i>
             </div>
 
-            <h4 class="fw-bold mb-2">Organisation Selection</h4>
+            <h4 class="fw-bold mb-2">
+                Organisation Selection
+            </h4>
 
             <p class="text-muted mb-4">
                 Enter your Organisation Code to continue
             </p>
+
         </div>
 
+        <!-- ERROR MESSAGE -->
         @if (ViewBag.Error != null)
         {
             <div class="alert alert-danger py-2" role="alert">
+
                 <i class="bi bi-exclamation-circle me-1"></i>
+
                 @ViewBag.Error
+
             </div>
         }
 
-        @* Fixed path: Url.Action("Index","Organisation") returns "/" because it is the
-           default route, and the session guard in Program.cs blocked POST to "/". *@
+        <!-- ORGANISATION FORM -->
+
         <form action="@Url.Content("~/Organisation/Index")"
-              method="post">
+              method="post"
+              id="organisationForm">
 
             @Html.AntiForgeryToken()
 
@@ -143,10 +190,14 @@
 
             </div>
 
+            <!-- CONTINUE BUTTON -->
+
             <button type="submit"
+                    id="btnContinue"
                     class="btn btn-primary btn-continue w-100">
 
                 <i class="bi bi-arrow-right-circle me-2"></i>
+
                 Continue
 
             </button>
@@ -154,12 +205,74 @@
         </form>
 
         <div class="text-center mt-4">
+
             <small class="text-muted">
                 Employee Management System
             </small>
+
         </div>
 
     </div>
+
+    <script>
+
+        // ==========================================
+        // ORGANISATION CODE - UPPERCASE
+        // ==========================================
+
+        const codeInput = document.getElementById('code');
+
+        codeInput?.addEventListener('input', function () {
+
+            this.value = this.value
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '');
+
+        });
+
+
+        // ==========================================
+        // FORM SUBMISSION
+        // ==========================================
+
+        const form = document.getElementById('organisationForm');
+
+        const button = document.getElementById('btnContinue');
+
+        if (form && button) {
+
+            form.addEventListener('submit', function (event) {
+
+                if (!form.checkValidity()) {
+
+                    event.preventDefault();
+
+                    form.reportValidity();
+
+                    return;
+                }
+
+                if (button.disabled) {
+
+                    event.preventDefault();
+
+                    return;
+                }
+
+                button.disabled = true;
+
+                button.innerHTML = `
+                    <span class="spinner-border spinner-border-sm me-2"
+                          role="status"
+                          aria-hidden="true"></span>
+                    Verifying Organisation...
+                `;
+
+            });
+
+        }
+
+    </script>
 
 </body>
 </html>

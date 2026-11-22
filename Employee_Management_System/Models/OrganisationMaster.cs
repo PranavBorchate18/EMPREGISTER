@@ -1,33 +1,95 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Employee_Management_System.Models
 {
-    [Table("OrganisationMaster")]
+    [Table("OrganisationMaster", Schema = "dbo")]
     public class OrganisationMaster
     {
+        // =====================================
+        // ORGANISATION CODE - PRIMARY KEY
+        // =====================================
+
         [Key]
         [Required]
         [DatabaseGenerated(DatabaseGeneratedOption.None)]
         [Column("Code")]
+        [StringLength(50)]
         [Display(Name = "Organisation Code")]
-        [StringLength(20)]
         public string Code { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Please enter Organisation Name.")]
+        // =====================================
+        // ORGANISATION NAME
+        // SQL COLUMN: Name
+        // =====================================
+
+        [Column("Name")]
         [StringLength(200)]
-        [Column("OrganisationName")]
         [Display(Name = "Organisation Name")]
-        public string OrganisationName { get; set; } = string.Empty;
+        public string? OrganisationName { get; set; }
 
-        [Required]
-        [StringLength(128)]
+        // =====================================
+        // DATABASE NAME
+        // =====================================
+
         [Column("DatabaseName")]
+        [StringLength(128)]
         [Display(Name = "Database Name")]
-        public string DatabaseName { get; set; } = string.Empty;
+        public string? DatabaseName { get; set; }
 
-        [Column("image")]
-        [Display(Name = "Organisation Image")]
+        // =====================================
+        // APP LOGIN PREFIX
+        // =====================================
+
+        [Column("APP LOGIN PREFIX")]
+        [StringLength(50)]
+        [Display(Name = "App Login Prefix")]
+        public string? AppLoginPrefix { get; set; }
+
+        // =====================================
+        // BANK LOGO
+        // =====================================
+
+        [Column("image", TypeName = "nvarchar(max)")]
+        [Display(Name = "Bank Logo")]
         public string? Image { get; set; }
+
+        // =====================================
+        // ADDRESS
+        // =====================================
+
+        [Column("Address")]
+        [StringLength(500)]
+        [Display(Name = "Address")]
+        public string? Address { get; set; }
+
+        // =====================================
+        // CONTACT PERSON
+        // =====================================
+
+        [Column("Contact Person")]
+        [StringLength(200)]
+        [Display(Name = "Contact Person")]
+        public string? ContactPerson { get; set; }
+
+        // =====================================
+        // CONTACT NUMBER
+        // =====================================
+
+        [Column("Contact No")]
+        [StringLength(20)]
+        [Display(Name = "Contact Number")]
+        public string? ContactNo { get; set; }
+
+        // =====================================
+        // EMAIL ID
+        // =====================================
+
+        [Column("Email ID")]
+        [StringLength(150)]
+        [EmailAddress]
+        [Display(Name = "Email ID")]
+        public string? EmailId { get; set; }
     }
 }

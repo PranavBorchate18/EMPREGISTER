@@ -1,4 +1,5 @@
-﻿using Employee_Management_System.Data;
+﻿
+using Employee_Management_System.Data;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -6,12 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Employee_Management_System.Controllers
 {
     /// <summary>
-    /// Create new organisations (and their databases).
-    ///
-    /// Access rule (checked on every request, server side):
-    ///   - the user must be logged in (Program.cs middleware already enforces this), AND
-    ///   - must be logged in to the master organisation (OrganisationProvisioning:MasterOrganisationCode), AND
-    ///   - UserMast.authority must be in OrganisationProvisioning:AllowedAuthorities.
+    /// Create and manage organisations.
+    /// Only authorised master organisation users can access this controller.
     /// </summary>
     public class OrganisationManagementController : Controller
     {
@@ -29,9 +26,12 @@ namespace Employee_Management_System.Controllers
             _logger = logger;
         }
 
+        // Check Admin Authorisation
         private bool IsAuthorised()
         {
-            string? organisationCode = HttpContext.Session.GetString("OrganisationCode");
+            string? organisationCode =
+                HttpContext.Session.GetString("OrganisationCode");
+
             string authority =
                 (HttpContext.Session.GetString("Authority") ?? "").Trim();
 
@@ -45,22 +45,32 @@ namespace Employee_Management_System.Controllers
             }
 
             return _provisioning.Options.AllowedAuthorities.Any(a =>
-                string.Equals(a?.Trim(), authority, StringComparison.OrdinalIgnoreCase));
+                string.Equals(
+                    a?.Trim(),
+                    authority,
+                    StringComparison.OrdinalIgnoreCase));
         }
 
+        // GET: OrganisationManagement
         [HttpGet]
         public async Task<IActionResult> Index()
         {
             if (!IsAuthorised())
+            {
                 return View("AccessDenied");
+            }
 
             await LoadListAsync();
+
             return View();
         }
 
+        // POST: OrganisationManagement/Create
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(string? code, string? organisationName)
+        public async Task<IActionResult> Create(
+            string? code,
+            string? organisationName)
         {
             if (!IsAuthorised())
             {
@@ -71,25 +81,33 @@ namespace Employee_Management_System.Controllers
                 return View("AccessDenied");
             }
 
+            // Create Organisation Database
             var result = await _provisioning.CreateOrganisationAsync(
                 code,
                 organisationName,
-                HttpContext.RequestAborted);
+                ct: HttpContext.RequestAborted);
 
+            // Return result to View
             ViewBag.Result = result;
-            ViewBag.EnteredCode = OrganisationDatabaseHelper.NormalizeCode(code);
+
+            ViewBag.EnteredCode =
+                OrganisationDatabaseHelper.NormalizeCode(code);
+
             ViewBag.EnteredName = organisationName;
 
             await LoadListAsync();
+
             return View("Index");
         }
 
+        // Load Organisation List
         private async Task LoadListAsync()
         {
-            ViewBag.Organisations = await _organisations.OrganisationMasters
-                .AsNoTracking()
-                .OrderBy(x => x.Code)
-                .ToListAsync();
+            ViewBag.Organisations =
+                await _organisations.OrganisationMasters
+                    .AsNoTracking()
+                    .OrderBy(x => x.Code)
+                    .ToListAsync(HttpContext.RequestAborted);
         }
     }
 }

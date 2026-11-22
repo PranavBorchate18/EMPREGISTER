@@ -1,54 +1,95 @@
-﻿using System.Text.RegularExpressions;
+﻿
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
 namespace Employee_Management_System.Services
 {
     /// <summary>
-    /// Single place for organisation code / database name rules.
-    ///
-    /// The Organisation Code is ALPHANUMERIC (e.g. ABC001). The database an
-    /// organisation uses is stored in OrganisationMaster.DatabaseName and is
-    /// read on the server - it is never taken from the browser.
+    /// Centralised organisation code and database name rules.
     /// </summary>
     public static class OrganisationDatabaseHelper
     {
-        /// <summary>Template database that new organisations are copied from.</summary>
-        public const string MasterDatabaseName = "PayData_STM";
+        // Master database name from appsettings.json
+        public const string MasterDatabaseName = "PayData_Stm";
 
         private static readonly Regex CodePattern =
-            new("^[A-Za-z0-9]{1,20}$", RegexOptions.Compiled);
+            new(
+                @"^[A-Za-z0-9]{1,20}$",
+                RegexOptions.Compiled);
 
         private static readonly Regex DatabaseNamePattern =
-            new("^[A-Za-z0-9_]{1,100}$", RegexOptions.Compiled);
+            new(
+                @"^[A-Za-z0-9_]{1,128}$",
+                RegexOptions.Compiled);
 
-        /// <summary>Trim + upper-case so "abc001" and "ABC001" are the same code.</summary>
+        // ==========================================
+        // NORMALIZE ORGANISATION CODE
+        // ==========================================
+
         public static string NormalizeCode(string? code)
         {
-            return (code ?? "").Trim().ToUpperInvariant();
+            return (code ?? string.Empty)
+                .Trim()
+                .ToUpperInvariant();
         }
+
+        // ==========================================
+        // VALIDATE ORGANISATION CODE
+        // ==========================================
 
         public static bool IsValidCode(string? code)
         {
-            return code != null && CodePattern.IsMatch(code);
+            if (string.IsNullOrWhiteSpace(code))
+                return false;
+
+            return CodePattern.IsMatch(code.Trim());
         }
+
+        // ==========================================
+        // VALIDATE DATABASE NAME
+        // ==========================================
 
         public static bool IsValidDatabaseName(string? databaseName)
         {
-            return databaseName != null && DatabaseNamePattern.IsMatch(databaseName);
+            if (string.IsNullOrWhiteSpace(databaseName))
+                return false;
+
+            return DatabaseNamePattern.IsMatch(
+                databaseName.Trim());
         }
 
-        /// <summary>Database name given to a NEW organisation: PayData_{Code}.</summary>
-        public static string GenerateDatabaseName(string organisationCode)
+        // ==========================================
+        // GENERATE ORGANISATION DATABASE NAME
+        // Example: PayData_ORG123456
+        // ==========================================
+
+        public static string GenerateDatabaseName(
+            string organisationCode)
         {
-            if (!IsValidCode(organisationCode))
+            string code = NormalizeCode(organisationCode);
+
+            if (!IsValidCode(code))
             {
                 throw new ArgumentException(
-                    "Organisation Code must be 1-20 letters/digits.",
+                    "Organisation Code must contain 1-20 letters or numbers.",
                     nameof(organisationCode));
             }
 
-            return $"PayData_{organisationCode}";
+            string databaseName = $"PayData_{code}";
+
+            if (!IsValidDatabaseName(databaseName))
+            {
+                throw new ArgumentException(
+                    "Generated database name is invalid.",
+                    nameof(organisationCode));
+            }
+
+            return databaseName;
         }
+
+        // ==========================================
+        // BUILD CONNECTION STRING
+        // ==========================================
 
         public static string BuildConnectionString(
             string baseConnectionString,
@@ -60,20 +101,41 @@ namespace Employee_Management_System.Services
                     "DefaultConnection is not configured in appsettings.json.");
             }
 
-            var builder = new SqlConnectionStringBuilder(baseConnectionString)
+            if (!IsValidDatabaseName(databaseName))
             {
-                InitialCatalog = databaseName
-            };
+                throw new ArgumentException(
+                    "Invalid organisation database name.",
+                    nameof(databaseName));
+            }
+
+            string normalizedDatabaseName =
+                databaseName.Trim();
+
+            var builder =
+                new SqlConnectionStringBuilder(baseConnectionString)
+                {
+                    InitialCatalog = normalizedDatabaseName
+                };
 
             return builder.ConnectionString;
         }
 
-        /// <summary>
-        /// Quotes an identifier for use in dynamic T-SQL (same rules as QUOTENAME).
-        /// </summary>
+        // ==========================================
+        // SAFELY QUOTE SQL IDENTIFIERS
+        // ==========================================
+
         public static string QuoteName(string identifier)
         {
-            return "[" + identifier.Replace("]", "]]") + "]";
+            if (string.IsNullOrWhiteSpace(identifier))
+            {
+                throw new ArgumentException(
+                    "SQL identifier cannot be empty.",
+                    nameof(identifier));
+            }
+
+            return "[" +
+                identifier.Replace("]", "]]") +
+                "]";
         }
     }
 }
