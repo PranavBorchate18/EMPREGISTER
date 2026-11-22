@@ -1,11 +1,11 @@
-﻿
-using Employee_Management_System.Data;
+﻿using Employee_Management_System.Data;
 using Employee_Management_System.Models;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -20,12 +20,29 @@ namespace Employee_Management_System.Controllers
 
         private const int MaxLogoSize = 5 * 1024 * 1024;
 
+        private readonly IServiceScopeFactory _scopeFactory;
+
+        // Status of background organisation creation jobs
+        public sealed class ProvisionJob
+        {
+            public string Code { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string State { get; set; } = "Running"; // Running / Success / Failed
+            public string Message { get; set; } = "";
+            public DateTime StartedAt { get; set; } = DateTime.Now;
+            public DateTime? FinishedAt { get; set; }
+        }
+
+        private static readonly ConcurrentDictionary<string, ProvisionJob> Jobs = new();
+
         public AdminController(
             IConfiguration configuration,
             OrganisationDbContext organisations,
             OrganisationProvisioningService provisioning,
-            ILogger<AdminController> logger)
+            ILogger<AdminController> logger,
+            IServiceScopeFactory scopeFactory)
         {
+            _scopeFactory = scopeFactory;
             _configuration = configuration;
             _organisations = organisations;
             _provisioning = provisioning;
@@ -79,12 +96,26 @@ namespace Employee_Management_System.Controllers
 
                 await using var command = connection.CreateCommand();
 
+                // If UserMast has an IsAdmin column, only admins may log in.
+                // If the column does not exist, Name + Password are verified.
+                bool hasIsAdmin;
+
+                await using (var check = connection.CreateCommand())
+                {
+                    check.CommandText =
+                        "SELECT CASE WHEN COL_LENGTH('dbo.UserMast','IsAdmin') IS NULL THEN 0 ELSE 1 END;";
+
+                    hasIsAdmin = Convert.ToInt32(
+                        await check.ExecuteScalarAsync(
+                            HttpContext.RequestAborted)) == 1;
+                }
+
                 command.CommandText = @"
                     SELECT TOP (1) [Name]
                     FROM dbo.UserMast
-                    WHERE LTRIM(RTRIM([Name])) = @Name
-                      AND [Password] = @Password
-                      AND [IsAdmin] = 1;";
+                    WHERE LTRIM(RTRIM(CONVERT(NVARCHAR(100), [Name]))) = @Name
+                      AND LTRIM(RTRIM(CONVERT(NVARCHAR(255), [Password]))) = @Password"
+                    + (hasIsAdmin ? " AND [IsAdmin] = 1;" : ";");
 
                 command.Parameters.Add(
                     "@Name", SqlDbType.NVarChar, 100).Value = name;
@@ -155,6 +186,13 @@ namespace Employee_Management_System.Controllers
             ViewBag.AdminName =
                 HttpContext.Session.GetString("AdminDisplayName");
 
+            ViewBag.Jobs = Jobs.Values
+                .OrderByDescending(j => j.StartedAt)
+                .Take(10)
+                .ToList();
+
+            ViewBag.ExistingDbs = await GetExistingDatabasesAsync();
+
             ViewBag.Organisations =
                 await _organisations.OrganisationMasters
                     .AsNoTracking()
@@ -167,6 +205,44 @@ namespace Employee_Management_System.Controllers
                     .ToListAsync(HttpContext.RequestAborted);
 
             return View();
+        }
+
+        // ==========================================
+        // LIST OF DATABASES THAT EXIST ON THE SERVER
+        // ==========================================
+
+        private async Task<HashSet<string>?> GetExistingDatabasesAsync()
+        {
+            try
+            {
+                string? cs = _configuration
+                    .GetConnectionString("OrganisationConnection");
+
+                if (string.IsNullOrWhiteSpace(cs))
+                    return null;
+
+                await using var connection = new SqlConnection(cs);
+                await connection.OpenAsync(HttpContext.RequestAborted);
+
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT name FROM sys.databases;";
+
+                var names = new HashSet<string>(
+                    StringComparer.OrdinalIgnoreCase);
+
+                await using var reader = await command.ExecuteReaderAsync(
+                    HttpContext.RequestAborted);
+
+                while (await reader.ReadAsync(HttpContext.RequestAborted))
+                    names.Add(reader.GetString(0));
+
+                return names;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Unable to read database list.");
+                return null;
+            }
         }
 
         // ==========================================
@@ -239,6 +315,24 @@ namespace Employee_Management_System.Controllers
             {
                 TempData["AdminError"] =
                     "Please enter a valid Email ID.";
+
+                return RedirectToAction(nameof(Index));
+            }
+
+            // Store prefix in capital letters (example: GHTJ)
+            appLoginPrefix = appLoginPrefix.ToUpperInvariant();
+
+            // Duplicate prefix validation
+            bool prefixExists = await _organisations.OrganisationMasters
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    x.AppLoginPrefix != null &&
+                    x.AppLoginPrefix.Trim().ToUpper() == appLoginPrefix);
+
+            if (prefixExists)
+            {
+                TempData["AdminError"] =
+                    $"App Login Prefix '{appLoginPrefix}' already exists. Please use a different prefix.";
 
                 return RedirectToAction(nameof(Index));
             }
@@ -330,65 +424,99 @@ namespace Employee_Management_System.Controllers
                     .AsNoTracking()
                     .AnyAsync(x => x.Code == code));
 
-                _logger.LogInformation(
-                    "Starting organisation provisioning for {Code}.",
-                    code);
+                // STEP 1: save the organisation in OrganisationDB.dbo.OrganisationMaster
+                // immediately, so the record is never lost.
+                string targetDb =
+                    OrganisationDatabaseHelper.GenerateDatabaseName(code);
 
-                // IMPORTANT:
-                // Do not use HttpContext.RequestAborted for the long
-                // database provisioning operation.
-                // A browser disconnect should not cancel database creation.
+                _organisations.OrganisationMasters.Add(
+                    new OrganisationMaster
+                    {
+                        Code = code,
+                        OrganisationName = name,
+                        DatabaseName = targetDb,
+                        AppLoginPrefix = appLoginPrefix,
+                        Address = address,
+                        ContactPerson = contactPerson,
+                        ContactNo = contactNo,
+                        EmailId = string.IsNullOrWhiteSpace(emailId)
+                            ? null
+                            : emailId,
+                        Image = bankLogoBase64
+                    });
 
-                var result = await _provisioning.CreateOrganisationAsync(
-                    code: code,
-                    name: name,
-                    address: address,
-                    contactPerson: contactPerson,
-                    contactNo: contactNo,
-                    ct: CancellationToken.None,
-                    appLoginPrefix: appLoginPrefix,
-                    emailId: emailId,
-                    image: bankLogoBase64
-                );
-
-                if (!result.Success)
-                {
-                    _logger.LogError(
-                        "Organisation provisioning failed for {Code}: {Message}",
-                        code,
-                        result.Message);
-
-                    TempData["AdminError"] = result.Message;
-
-                    return RedirectToAction(nameof(Index));
-                }
-
-                // Confirm that record exists in OrganisationMaster.
-                bool registered = await _organisations.OrganisationMasters
-                    .AsNoTracking()
-                    .AnyAsync(x =>
-                        x.Code == code &&
-                        x.DatabaseName != null &&
-                        x.DatabaseName != "");
-
-                if (!registered)
-                {
-                    _logger.LogError(
-                        "Provisioning reported success but organisation {Code} was not found in OrganisationMaster.",
-                        code);
-
-                    TempData["AdminError"] =
-                        "Database was created, but OrganisationMaster registration could not be confirmed. Please check the database before retrying.";
-
-                    return RedirectToAction(nameof(Index));
-                }
+                await _organisations.SaveChangesAsync();
 
                 _logger.LogInformation(
-                    "Organisation {Code} registered successfully.",
+                    "OrganisationMaster row saved for {Code}. Starting database provisioning.",
                     code);
+
+                // Database creation (structure + master data copy) can take
+                // several minutes, so it runs in the background and the
+                // page returns immediately. The OrganisationMaster row is
+                // saved as soon as the database is ready.
+
+                var job = new ProvisionJob { Code = code, Name = name };
+                Jobs[code] = job;
+
+                string capCode = code;
+                string capName = name;
+                string capAddress = address;
+                string capPerson = contactPerson;
+                string capNo = contactNo;
+                string capPrefix = appLoginPrefix;
+                string capEmail = emailId;
+                string? capLogo = bankLogoBase64;
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var scope = _scopeFactory.CreateScope();
+
+                        var svc = scope.ServiceProvider
+                            .GetRequiredService<OrganisationProvisioningService>();
+
+                        var result = await svc.CreateOrganisationAsync(
+                            code: capCode,
+                            name: capName,
+                            address: capAddress,
+                            contactPerson: capPerson,
+                            contactNo: capNo,
+                            ct: CancellationToken.None,
+                            appLoginPrefix: capPrefix,
+                            emailId: capEmail,
+                            image: capLogo,
+                            skipRegistration: true,
+                            progress: step =>
+                                job.Message = "Currently: " + step + "...");
+
+                        job.State = result.Success ? "Success" : "Failed";
+                        job.Message = result.Message;
+
+                        if (!result.Success)
+                            _logger.LogError(
+                                "Organisation provisioning failed for {Code}: {Message}",
+                                capCode, result.Message);
+                    }
+                    catch (Exception ex)
+                    {
+                        job.State = "Failed";
+                        job.Message = ex.GetBaseException().Message;
+
+                        _logger.LogError(ex,
+                            "Organisation provisioning crashed for {Code}.",
+                            capCode);
+                    }
+                    finally
+                    {
+                        job.FinishedAt = DateTime.Now;
+                    }
+                });
 
                 TempData["AdminSuccess"] =
-                    $"Organisation added successfully. Organisation Code: {code}";
+                    $"Organisation saved (Code: {code}). " +
+                    "Its database is being prepared in the background - see the status table below.";
             }
             catch (OperationCanceledException ex)
             {

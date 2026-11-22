@@ -1,5 +1,4 @@
-﻿
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.Text.RegularExpressions;
 using Employee_Management_System.Data;
 using Employee_Management_System.Models;
@@ -65,7 +64,9 @@ namespace Employee_Management_System.Services
             CancellationToken ct = default,
             string? appLoginPrefix = null,
             string? emailId = null,
-            string? image = null)
+            string? image = null,
+            bool skipRegistration = false,
+            Action<string>? progress = null)
         {
             var result = new ProvisioningResult();
 
@@ -136,10 +137,15 @@ namespace Employee_Management_System.Services
 
                 // 1. Validate organisation code
                 step = "validating the organisation code";
+                progress?.Invoke(step);
 
-                if (await _organisations.OrganisationMasters
+                // When skipRegistration is true the OrganisationMaster row
+                // was already inserted by the caller, so it must exist.
+                bool codeExists = await _organisations.OrganisationMasters
                     .AsNoTracking()
-                    .AnyAsync(x => x.Code == code, ct))
+                    .AnyAsync(x => x.Code == code, ct);
+
+                if (!skipRegistration && codeExists)
                 {
                     return Fail(result,
                         $"Organisation Code {code} already exists.");
@@ -147,6 +153,7 @@ namespace Employee_Management_System.Services
 
                 // 2. Create database
                 step = "creating the database";
+                progress?.Invoke(step);
 
                 await using (var conn = new SqlConnection(masterCs))
                 {
@@ -184,6 +191,7 @@ namespace Employee_Management_System.Services
 
                 // 3. Copy database structure
                 step = "copying the table structure";
+                progress?.Invoke(step);
 
                 _logger.LogInformation(
                     "Starting structure copy from {Source} to {Target}.",
@@ -195,12 +203,14 @@ namespace Employee_Management_System.Services
 
                 // 4. Copy master data
                 step = "copying master data";
+                progress?.Invoke(step);
 
                 await CopyMasterDataAsync(
                     targetCs, sourceDb, result.Log, ct);
 
                 // 5. Create foreign keys, views, procedures and triggers
                 step = "creating foreign keys, stored procedures and triggers";
+                progress?.Invoke(step);
 
                 await Task.Run(
                     () => ApplyDeferredObjects(
@@ -208,34 +218,39 @@ namespace Employee_Management_System.Services
 
                 // 6. Verify database structure
                 step = "verifying the new database";
+                progress?.Invoke(step);
 
                 await VerifyAsync(
                     targetCs, sourceDb, targetDb, result.Log, ct);
 
                 // 7. Register organisation only after successful verification
                 step = "registering the organisation";
+                progress?.Invoke(step);
 
-                _organisations.OrganisationMasters.Add(
-                    new OrganisationMaster
-                    {
-                        Code = code,
-                        OrganisationName = name,
-                        DatabaseName = targetDb,
-                        Address = address,
-                        ContactPerson = contactPerson,
-                        ContactNo = contactNo,
-                        AppLoginPrefix =
-                            string.IsNullOrWhiteSpace(appLoginPrefix)
-                                ? null
-                                : appLoginPrefix,
-                        EmailId =
-                            string.IsNullOrWhiteSpace(emailId)
-                                ? null
-                                : emailId,
-                        Image = image
-                    });
+                if (!skipRegistration)
+                {
+                    _organisations.OrganisationMasters.Add(
+                        new OrganisationMaster
+                        {
+                            Code = code,
+                            OrganisationName = name,
+                            DatabaseName = targetDb,
+                            Address = address,
+                            ContactPerson = contactPerson,
+                            ContactNo = contactNo,
+                            AppLoginPrefix =
+                                string.IsNullOrWhiteSpace(appLoginPrefix)
+                                    ? null
+                                    : appLoginPrefix,
+                            EmailId =
+                                string.IsNullOrWhiteSpace(emailId)
+                                    ? null
+                                    : emailId,
+                            Image = image
+                        });
 
-                await _organisations.SaveChangesAsync(ct);
+                    await _organisations.SaveChangesAsync(ct);
+                }
 
                 result.Log.Add(
                     $"Organisation {code} - {name} registered.");

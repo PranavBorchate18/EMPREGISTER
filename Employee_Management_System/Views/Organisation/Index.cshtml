@@ -179,9 +179,9 @@
                        name="code"
                        class="form-control text-uppercase"
                        placeholder="Enter Organisation Code"
-                       maxlength="20"
-                       pattern="[A-Za-z0-9]{1,20}"
-                       title="Letters and digits only (e.g. ABC001)"
+                       maxlength="50"
+                       pattern="[A-Za-z0-9_\-]{1,50}"
+                       title="Letters, digits, hyphen and underscore only (e.g. GHTJ)"
                        autocomplete="off"
                        autocapitalize="characters"
                        spellcheck="false"
@@ -226,7 +226,7 @@
 
             this.value = this.value
                 .toUpperCase()
-                .replace(/[^A-Z0-9]/g, '');
+                .replace(/[^A-Z0-9_-]/g, '');
 
         });
 

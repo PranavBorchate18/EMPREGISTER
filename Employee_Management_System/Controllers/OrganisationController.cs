@@ -1,5 +1,4 @@
-﻿
-using Employee_Management_System.Data;
+﻿using Employee_Management_System.Data;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -66,15 +65,17 @@ namespace Employee_Management_System.Controllers
                 "Organisation Selection POST called. Code: {Code}",
                 code);
 
-            code = OrganisationDatabaseHelper.NormalizeCode(code);
+            // The value typed on the screen is verified against
+            // OrganisationDB.dbo.OrganisationMaster.[APP LOGIN PREFIX]
+            code = NormalizePrefix(code);
 
             _lastPost =
                 $"{DateTime.Now:HH:mm:ss} POST received, code={code}";
 
-            if (!OrganisationDatabaseHelper.IsValidCode(code))
+            if (!IsValidPrefix(code))
             {
                 ViewBag.Error =
-                    "Please enter a valid Organisation Code (letters and digits only).";
+                    "Please enter a valid Organisation Code (letters, digits, hyphen and underscore only).";
 
                 return View();
             }
@@ -89,11 +90,27 @@ namespace Employee_Management_System.Controllers
                     "Checking OrganisationDB for Code: {Code}",
                     code);
 
-                var organisation = await _context.OrganisationMasters
+                var matches = await _context.OrganisationMasters
                     .AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        x => x.Code == code,
-                        ct);
+                    .Where(x =>
+                        x.AppLoginPrefix != null &&
+                        x.AppLoginPrefix.Trim().ToUpper() == code)
+                    .Take(2)
+                    .ToListAsync(ct);
+
+                if (matches.Count > 1)
+                {
+                    _logger.LogError(
+                        "Duplicate APP LOGIN PREFIX found in OrganisationMaster: {Code}",
+                        code);
+
+                    ViewBag.Error =
+                        "This Organisation Code is assigned to more than one organisation. Contact administrator.";
+
+                    return View();
+                }
+
+                var organisation = matches.FirstOrDefault();
 
                 if (organisation == null)
                 {
@@ -313,6 +330,22 @@ namespace Employee_Management_System.Controllers
                 return View();
             }
         }
+
+        // ==========================================
+        // APP LOGIN PREFIX HELPERS
+        // ==========================================
+
+        private static readonly System.Text.RegularExpressions.Regex
+            PrefixPattern = new(
+                @"^[A-Za-z0-9_-]{1,50}$",
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static string NormalizePrefix(string? value)
+            => (value ?? string.Empty).Trim().ToUpperInvariant();
+
+        private static bool IsValidPrefix(string? value)
+            => !string.IsNullOrWhiteSpace(value) &&
+               PrefixPattern.IsMatch(value);
 
         // ==========================================
         // TEMPORARY DIAGNOSTIC

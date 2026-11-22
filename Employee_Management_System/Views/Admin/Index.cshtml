@@ -1,358 +1,433 @@
-﻿
-@using Employee_Management_System.Models
+﻿@using Employee_Management_System.Models
 
 @{
     ViewData["Title"] = "Admin - Organisation Management";
+    Layout = null;
+
+    var jobs =
+        ViewBag.Jobs as List<Employee_Management_System.Controllers.AdminController.ProvisionJob>
+        ?? new List<Employee_Management_System.Controllers.AdminController.ProvisionJob>();
+
+    var existingDbs = ViewBag.ExistingDbs as HashSet<string>;
+
+    bool anyRunning = jobs.Any(j => j.State == "Running");
 
     var organisations =
         ViewBag.Organisations as List<OrganisationMaster>
         ?? new List<OrganisationMaster>();
 }
 
-<style>
-    .admin-page {
-        max-width: 1500px;
-        margin: auto;
-    }
-
-    .admin-card {
-        border: 0;
-        border-radius: 14px;
-        box-shadow: 0 4px 20px rgba(0,0,0,.06);
-    }
-
-    .admin-card .card-header {
-        background: #fff;
-        border-bottom: 1px solid #edf0f4;
-        padding: 18px 22px;
-        border-radius: 14px 14px 0 0;
-    }
-
-    .admin-card .card-body {
-        padding: 24px;
-    }
-
-    .form-label {
-        font-size: 13px;
-        font-weight: 700;
-        color: #344054;
-        margin-bottom: 8px;
-        letter-spacing: .3px;
-    }
-
-    .form-control {
-        min-height: 44px;
-        border-radius: 8px;
-        border-color: #d9e0e9;
-    }
-
-    textarea.form-control {
-        min-height: 90px;
-    }
-
-    .form-control:focus {
-        border-color: #2477bc;
-        box-shadow: 0 0 0 3px rgba(36,119,188,.10);
-    }
-
-    .logo-preview {
-        width: 115px;
-        height: 115px;
-        object-fit: contain;
-        border: 1px dashed #cbd5e1;
-        border-radius: 10px;
-        padding: 8px;
-        background: #f8fafc;
-    }
-
-    .section-heading {
-        font-size: 15px;
-        font-weight: 700;
-        color: #344054;
-        margin-bottom: 20px;
-    }
-
-    .table thead th {
-        white-space: nowrap;
-        font-size: 12px;
-        color: #475467;
-        text-transform: uppercase;
-    }
-
-    .table td {
-        font-size: 13px;
-    }
-
-    .btn-save {
-        min-height: 46px;
-        border-radius: 8px;
-        font-weight: 600;
-        background: #2477bc;
-        border-color: #2477bc;
-    }
-
-    .btn-save:hover {
-        background: #195f99;
-        border-color: #195f99;
-    }
-
-    .btn-save:disabled {
-        opacity: .75;
-        cursor: not-allowed;
-    }
-
-    .organisation-table-wrapper {
-        max-height: 650px;
-        overflow: auto;
-    }
-
-    .organisation-table-wrapper thead {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-    }
-
-    @@media (max-width: 767px) {
-        .admin-card .card-body {
-            padding: 16px;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin - Organisation Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        body {
+            background: #eef1f6;
+            font-family: "Segoe UI", system-ui, Arial, sans-serif;
+            color: #172536;
         }
-    }
-</style>
 
-<div class="container-fluid py-4 admin-page">
+        .admin-page {
+            max-width: 1500px;
+            margin: auto;
+        }
 
-    <!-- HEADER -->
+        .admin-card {
+            border: 0;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,.06);
+        }
 
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            .admin-card .card-header {
+                background: #fff;
+                border-bottom: 1px solid #edf0f4;
+                padding: 18px 22px;
+                border-radius: 14px 14px 0 0;
+            }
 
-        <div>
-            <h3 class="fw-bold mb-1">
-                <i class="bi bi-buildings text-primary me-2"></i>
-                Admin Dashboard
-            </h3>
+            .admin-card .card-body {
+                padding: 24px;
+            }
 
-            <div class="text-muted">
-                Welcome, @ViewBag.AdminName
-            </div>
-        </div>
+        .form-label {
+            font-size: 13px;
+            font-weight: 700;
+            color: #344054;
+            margin-bottom: 8px;
+            letter-spacing: .3px;
+        }
 
-        <form asp-controller="Admin"
-              asp-action="Logout"
-              method="post">
+        .form-control {
+            min-height: 44px;
+            border-radius: 8px;
+            border-color: #d9e0e9;
+        }
 
-            @Html.AntiForgeryToken()
+        textarea.form-control {
+            min-height: 90px;
+        }
 
-            <button type="submit" class="btn btn-outline-secondary">
-                <i class="bi bi-box-arrow-right me-1"></i>
-                Logout
-            </button>
+        .form-control:focus {
+            border-color: #2477bc;
+            box-shadow: 0 0 0 3px rgba(36,119,188,.10);
+        }
 
-        </form>
+        .logo-preview {
+            width: 115px;
+            height: 115px;
+            object-fit: contain;
+            border: 1px dashed #cbd5e1;
+            border-radius: 10px;
+            padding: 8px;
+            background: #f8fafc;
+        }
 
-    </div>
+        .section-heading {
+            font-size: 15px;
+            font-weight: 700;
+            color: #344054;
+            margin-bottom: 20px;
+        }
 
-    <!-- ALERTS -->
+        .table thead th {
+            white-space: nowrap;
+            font-size: 12px;
+            color: #475467;
+            text-transform: uppercase;
+        }
 
-    @if (TempData["AdminSuccess"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show">
-            <i class="bi bi-check-circle-fill me-2"></i>
-            @TempData["AdminSuccess"]
+        .table td {
+            font-size: 13px;
+        }
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"></button>
-        </div>
-    }
+        .btn-save {
+            min-height: 46px;
+            border-radius: 8px;
+            font-weight: 600;
+            background: #2477bc;
+            border-color: #2477bc;
+        }
 
-    @if (TempData["AdminError"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-            @TempData["AdminError"]
+            .btn-save:hover {
+                background: #195f99;
+                border-color: #195f99;
+            }
 
-            <button type="button"
-                    class="btn-close"
-                    data-bs-dismiss="alert"></button>
-        </div>
-    }
+            .btn-save:disabled {
+                opacity: .75;
+                cursor: not-allowed;
+            }
 
-    <div class="row g-4">
+        .organisation-table-wrapper {
+            max-height: 650px;
+            overflow: auto;
+        }
 
-        <!-- ADD ORGANISATION FORM -->
+            .organisation-table-wrapper thead {
+                position: sticky;
+                top: 0;
+                z-index: 2;
+            }
 
-        <div class="col-xl-5">
+        @@media (max-width: 767px) {
+            .admin-card .card-body {
+                padding: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
 
-            <div class="card admin-card">
+    <div class="container-fluid py-4 admin-page">
 
-                <div class="card-header">
+        <!-- HEADER -->
 
-                    <h5 class="fw-bold mb-1">
-                        <i class="bi bi-building-add text-primary me-2"></i>
-                        Add Organisation
-                    </h5>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
 
-                    <small class="text-muted">
-                        Enter complete organisation information
-                    </small>
+            <div>
+                <h3 class="fw-bold mb-1">
+                    <i class="bi bi-buildings text-primary me-2"></i>
+                    Admin Dashboard
+                </h3>
 
+                <div class="text-muted">
+                    Welcome, @ViewBag.AdminName
                 </div>
+            </div>
 
-                <div class="card-body">
+            <form asp-controller="Admin"
+                  asp-action="Logout"
+                  method="post">
 
-                    <form asp-controller="Admin"
-                          asp-action="AddOrganisation"
-                          method="post"
-                          enctype="multipart/form-data"
-                          id="addOrganisationForm">
+                @Html.AntiForgeryToken()
 
-                        @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline-secondary">
+                    <i class="bi bi-box-arrow-right me-1"></i>
+                    Logout
+                </button>
 
-                        <!-- ORGANISATION NAME -->
+            </form>
 
-                        <div class="mb-3">
+        </div>
 
-                            <label class="form-label">
-                                NAME <span class="text-danger">*</span>
-                            </label>
+        <!-- ALERTS -->
+        @if (TempData["AdminSuccess"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show">
+                <i class="bi bi-check-circle-fill me-2"></i>
+                @TempData["AdminSuccess"]
 
-                            <input type="text"
-                                   name="name"
-                                   class="form-control"
-                                   maxlength="200"
-                                   placeholder="Enter organisation name"
-                                   required />
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"></button>
+            </div>
+        }
 
-                        </div>
+        @if (TempData["AdminError"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                @TempData["AdminError"]
 
-                        <!-- APP LOGIN PREFIX -->
+                <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="alert"></button>
+            </div>
+        }
 
-                        <div class="mb-3">
+        @if (jobs.Any())
+        {
+            <div class="card admin-card mb-4">
+                <div class="card-header">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-hourglass-split text-primary me-2"></i>
+                        Organisation Creation Status
+                    </h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Code</th>
+                                <th>Name</th>
+                                <th>Status</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var j in jobs)
+                            {
+                                <tr>
+                                    <td>@j.Code</td>
+                                    <td>@j.Name</td>
+                                    <td>
+                                        @if (j.State == "Running")
+                                        {
+                                            <span class="badge text-bg-warning">
+                                                <span class="spinner-border spinner-border-sm me-1"></span>Running
+                                            </span>
+                                        }
+                                        else if (j.State == "Success")
+                                        {
+                                            <span class="badge text-bg-success">Completed</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge text-bg-danger">Failed</span>
+                                        }
+                                    </td>
+                                    <td class="small">@j.Message</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
 
-                            <label class="form-label">
-                                APP LOGIN PREFIX
-                                <span class="text-danger">*</span>
-                            </label>
+        <div class="row g-4">
 
-                            <input type="text"
-                                   name="appLoginPrefix"
-                                   id="appLoginPrefix"
-                                   class="form-control text-uppercase"
-                                   maxlength="50"
-                                   placeholder="Example: GHTJ"
-                                   pattern="[A-Za-z0-9_-]+"
-                                   required />
+            <!-- ADD ORGANISATION FORM -->
 
-                            <small class="text-muted">
-                                Prefix used for organisation login.
-                            </small>
+            <div class="col-xl-5">
 
-                        </div>
+                <div class="card admin-card">
 
-                        <!-- ADDRESS -->
+                    <div class="card-header">
 
-                        <div class="mb-3">
+                        <h5 class="fw-bold mb-1">
+                            <i class="bi bi-building-add text-primary me-2"></i>
+                            Add Organisation
+                        </h5>
 
-                            <label class="form-label">
-                                ADDRESS <span class="text-danger">*</span>
-                            </label>
+                        <small class="text-muted">
+                            Enter complete organisation information
+                        </small>
 
-                            <textarea name="address"
-                                      class="form-control"
-                                      rows="3"
-                                      maxlength="500"
-                                      placeholder="Enter complete address"
-                                      required></textarea>
+                    </div>
 
-                        </div>
+                    <div class="card-body">
 
-                        <!-- CONTACT DETAILS -->
+                        <form asp-controller="Admin"
+                              asp-action="AddOrganisation"
+                              method="post"
+                              enctype="multipart/form-data"
+                              id="addOrganisationForm">
 
-                        <div class="row g-3">
+                            @Html.AntiForgeryToken()
 
-                            <div class="col-md-6">
+                            <!-- ORGANISATION NAME -->
+
+                            <div class="mb-3">
 
                                 <label class="form-label">
-                                    CONTACT PERSON
+                                    NAME <span class="text-danger">*</span>
+                                </label>
+
+                                <input type="text"
+                                       name="name"
+                                       class="form-control"
+                                       maxlength="200"
+                                       placeholder="Enter organisation name"
+                                       required />
+
+                            </div>
+
+                            <!-- APP LOGIN PREFIX -->
+
+                            <div class="mb-3">
+
+                                <label class="form-label">
+                                    APP LOGIN PREFIX
                                     <span class="text-danger">*</span>
                                 </label>
 
                                 <input type="text"
-                                       name="contactPerson"
-                                       class="form-control"
-                                       maxlength="200"
-                                       placeholder="Contact person name"
+                                       name="appLoginPrefix"
+                                       id="appLoginPrefix"
+                                       class="form-control text-uppercase"
+                                       maxlength="50"
+                                       placeholder="Example: GHTJ"
+                                       pattern="[A-Za-z0-9_-]+"
                                        required />
+
+                                <small class="text-muted">
+                                    Prefix used for organisation login.
+                                </small>
 
                             </div>
 
-                            <div class="col-md-6">
+                            <!-- ADDRESS -->
+
+                            <div class="mb-3">
 
                                 <label class="form-label">
-                                    CONTACT NO
-                                    <span class="text-danger">*</span>
+                                    ADDRESS <span class="text-danger">*</span>
                                 </label>
 
-                                <input type="tel"
-                                       name="contactNo"
-                                       class="form-control"
-                                       maxlength="20"
-                                       inputmode="tel"
-                                       placeholder="Mobile number"
-                                       required />
+                                <textarea name="address"
+                                          class="form-control"
+                                          rows="3"
+                                          maxlength="500"
+                                          placeholder="Enter complete address"
+                                          required></textarea>
 
                             </div>
 
-                        </div>
+                            <!-- CONTACT DETAILS -->
 
-                        <!-- EMAIL -->
+                            <div class="row g-3">
 
-                        <div class="mt-3 mb-3">
+                                <div class="col-md-6">
 
-                            <label class="form-label">
-                                EMAIL ID
-                            </label>
+                                    <label class="form-label">
+                                        CONTACT PERSON
+                                        <span class="text-danger">*</span>
+                                    </label>
 
-                            <input type="email"
-                                   name="emailId"
-                                   class="form-control"
-                                   maxlength="150"
-                                   placeholder="Enter email address" />
+                                    <input type="text"
+                                           name="contactPerson"
+                                           class="form-control"
+                                           maxlength="200"
+                                           placeholder="Contact person name"
+                                           required />
 
-                        </div>
+                                </div>
 
-                        <!-- BANK LOGO -->
+                                <div class="col-md-6">
 
-                        <div class="mb-4">
+                                    <label class="form-label">
+                                        CONTACT NO
+                                        <span class="text-danger">*</span>
+                                    </label>
 
-                            <label class="form-label">
-                                BANK LOGO
-                            </label>
+                                    <input type="tel"
+                                           name="contactNo"
+                                           class="form-control"
+                                           maxlength="20"
+                                           inputmode="tel"
+                                           placeholder="Mobile number"
+                                           required />
 
-                            <div class="border rounded-3 p-3">
+                                </div>
 
-                                <div class="d-flex align-items-center gap-3 flex-wrap">
+                            </div>
 
-                                    <img id="bankLogoPreview"
-                                         class="logo-preview"
-                                         alt="Bank Logo Preview"
-                                         src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='115' height='115'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='52%25' text-anchor='middle' fill='%2394a3b8' font-size='12'%3ELogo Preview%3C/text%3E%3C/svg%3E" />
+                            <!-- EMAIL -->
 
-                                    <div class="flex-grow-1">
+                            <div class="mt-3 mb-3">
 
-                                        <input type="file"
-                                               name="bankLogo"
-                                               id="bankLogo"
-                                               class="form-control"
-                                               accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
+                                <label class="form-label">
+                                    EMAIL ID
+                                </label>
 
-                                        <small class="text-muted d-block mt-2">
-                                            Supported: PNG, JPG, JPEG
-                                        </small>
+                                <input type="email"
+                                       name="emailId"
+                                       class="form-control"
+                                       maxlength="150"
+                                       placeholder="Enter email address" />
 
-                                        <small class="text-muted">
-                                            Maximum file size: 5 MB
-                                        </small>
+                            </div>
+
+                            <!-- BANK LOGO -->
+
+                            <div class="mb-4">
+
+                                <label class="form-label">
+                                    BANK LOGO
+                                </label>
+
+                                <div class="border rounded-3 p-3">
+
+                                    <div class="d-flex align-items-center gap-3 flex-wrap">
+
+                                        <img id="bankLogoPreview"
+                                             class="logo-preview"
+                                             alt="Bank Logo Preview"
+                                             src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='115' height='115'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='52%25' text-anchor='middle' fill='%2394a3b8' font-size='12'%3ELogo Preview%3C/text%3E%3C/svg%3E" />
+
+                                        <div class="flex-grow-1">
+
+                                            <input type="file"
+                                                   name="bankLogo"
+                                                   id="bankLogo"
+                                                   class="form-control"
+                                                   accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
+
+                                            <small class="text-muted d-block mt-2">
+                                                Supported: PNG, JPG, JPEG
+                                            </small>
+
+                                            <small class="text-muted">
+                                                Maximum file size: 5 MB
+                                            </small>
+
+                                        </div>
 
                                     </div>
 
@@ -360,127 +435,144 @@
 
                             </div>
 
-                        </div>
+                            <!-- SUBMIT -->
 
-                        <!-- SUBMIT -->
+                            <button type="submit"
+                                    class="btn btn-primary btn-save w-100"
+                                    id="btnAdd">
 
-                        <button type="submit"
-                                class="btn btn-primary btn-save w-100"
-                                id="btnAdd">
+                                <i class="bi bi-check-circle me-2"></i>
+                                Save Organisation
 
-                            <i class="bi bi-check-circle me-2"></i>
-                            Save Organisation
+                            </button>
 
-                        </button>
+                            <div class="form-text text-center mt-3">
+                                Organisation Code and Database Name
+                                will be generated automatically.
+                            </div>
 
-                        <div class="form-text text-center mt-3">
-                            Organisation Code and Database Name
-                            will be generated automatically.
-                        </div>
+                        </form>
 
-                    </form>
+                    </div>
 
                 </div>
 
             </div>
 
-        </div>
+            <!-- REGISTERED ORGANISATIONS -->
 
-        <!-- REGISTERED ORGANISATIONS -->
+            <div class="col-xl-7">
 
-        <div class="col-xl-7">
+                <div class="card admin-card">
 
-            <div class="card admin-card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
 
-                <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <h5 class="fw-bold mb-1">
+                                <i class="bi bi-list-ul text-primary me-2"></i>
+                                Registered Organisations
+                            </h5>
 
-                    <div>
-                        <h5 class="fw-bold mb-1">
-                            <i class="bi bi-list-ul text-primary me-2"></i>
-                            Registered Organisations
-                        </h5>
+                            <small class="text-muted">
+                                Organisation master records
+                            </small>
+                        </div>
 
-                        <small class="text-muted">
-                            Organisation master records
-                        </small>
+                        <span class="badge text-bg-primary fs-6">
+                            @organisations.Count
+                        </span>
+
                     </div>
 
-                    <span class="badge text-bg-primary fs-6">
-                        @organisations.Count
-                    </span>
+                    <div class="table-responsive organisation-table-wrapper">
 
-                </div>
+                        <table class="table table-hover align-middle mb-0">
 
-                <div class="table-responsive organisation-table-wrapper">
+                            <thead class="table-light">
 
-                    <table class="table table-hover align-middle mb-0">
-
-                        <thead class="table-light">
-
-                            <tr>
-                                <th>Code</th>
-                                <th>Organisation</th>
-                                <th>Prefix</th>
-                                <th>Contact Person</th>
-                                <th>Contact No</th>
-                            </tr>
-
-                        </thead>
-
-                        <tbody>
-
-                            @if (!organisations.Any())
-                            {
                                 <tr>
-                                    <td colspan="5"
-                                        class="text-center text-muted py-5">
-
-                                        <i class="bi bi-building fs-2 d-block mb-2"></i>
-
-                                        No organisations found.
-
-                                    </td>
+                                    <th>Code</th>
+                                    <th>Organisation</th>
+                                    <th>Prefix</th>
+                                    <th>Contact Person</th>
+                                    <th>Contact No</th>
+                                    <th>Database</th>
                                 </tr>
-                            }
 
-                            @foreach (var item in organisations)
-                            {
-                                <tr>
+                            </thead>
 
-                                    <td>
-                                        <span class="badge text-bg-light">
-                                            @item.Code
-                                        </span>
-                                    </td>
+                            <tbody>
 
-                                    <td>
-                                        <div class="fw-semibold">
-                                            @item.OrganisationName
-                                        </div>
+                                @if (!organisations.Any())
+                                {
+                                    <tr>
+                                        <td colspan="6"
+                                            class="text-center text-muted py-5">
 
-                                        <small class="text-muted">
-                                            @item.Address
-                                        </small>
-                                    </td>
+                                            <i class="bi bi-building fs-2 d-block mb-2"></i>
 
-                                    <td>
-                                        @item.AppLoginPrefix
-                                    </td>
+                                            No organisations found.
 
-                                    <td>
-                                        @item.ContactPerson
-                                    </td>
+                                        </td>
+                                    </tr>
+                                }
 
-                                    <td>
-                                        @item.ContactNo
-                                    </td>
+                                @foreach (var item in organisations)
+                                {
+                                    <tr>
 
-                                </tr>
-                            }
+                                        <td>
+                                            <span class="badge text-bg-light">
+                                                @item.Code
+                                            </span>
+                                        </td>
 
-                        </tbody>
+                                        <td>
+                                            <div class="fw-semibold">
+                                                @item.OrganisationName
+                                            </div>
 
-                    </table>
+                                            <small class="text-muted">
+                                                @item.Address
+                                            </small>
+                                        </td>
+
+                                        <td>
+                                            @item.AppLoginPrefix
+                                        </td>
+
+                                        <td>
+                                            @item.ContactPerson
+                                        </td>
+
+                                        <td>
+                                            @item.ContactNo
+                                        </td>
+
+                                        <td>
+                                            @if (existingDbs == null)
+                                            {
+                                                <span class="text-muted">-</span>
+                                            }
+                                            else if (!string.IsNullOrWhiteSpace(item.DatabaseName) &&
+                                            existingDbs.Contains(item.DatabaseName))
+                                            {
+                                                <span class="badge text-bg-success">Created</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge text-bg-warning">Not created</span>
+                                            }
+                                        </td>
+
+                                    </tr>
+                                }
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
 
                 </div>
 
@@ -490,9 +582,7 @@
 
     </div>
 
-</div>
-
-@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
 
@@ -541,6 +631,25 @@
 
 
         // ==========================================
+        // AUTO REFRESH WHILE ORGANISATION IS BEING CREATED
+        // ==========================================
+
+        @if (anyRunning)
+        {
+                <text>setTimeout(function () { window.location.reload(); }, 5000);</text>
+        }
+
+
+        // ==========================================
+        // APP LOGIN PREFIX - UPPERCASE
+        // ==========================================
+
+        document.getElementById('appLoginPrefix')?.addEventListener('input', function () {
+            this.value = this.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        });
+
+
+        // ==========================================
         // PREVENT DOUBLE SUBMISSION
         // ==========================================
 
@@ -577,4 +686,5 @@
 
     </script>
 
-}
+</body>
+</html>
