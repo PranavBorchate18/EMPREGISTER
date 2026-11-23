@@ -23,15 +23,21 @@
             existingDbs.Contains(o.DatabaseName));
 
     int pending = total - ready;
+
+    // OrganisationMaster.Active: 0 = Active, 1 = Inactive
+    int inactiveCount = organisations.Count(o => o.IsInactive);
+    int activeCount = total - inactiveCount;
 }
 
 @section Head {
     <style>
+        /* ---------- Statistic cards ---------- */
         .stat-card {
             background: #fff;
             border: 1px solid var(--line);
-            border-radius: 14px;
-            padding: 18px 20px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            padding: 20px;
             display: flex;
             align-items: center;
             gap: 16px;
@@ -39,92 +45,179 @@
         }
 
         .stat-icon {
-            width: 46px;
-            height: 46px;
-            border-radius: 12px;
+            width: 50px;
+            height: 50px;
+            border-radius: 13px;
             display: grid;
             place-items: center;
-            font-size: 21px;
+            font-size: 22px;
+            flex: 0 0 auto;
         }
 
             .stat-icon.blue {
-                background: #e6f0fa;
+                background: var(--brand-soft);
                 color: var(--brand);
             }
 
             .stat-icon.green {
-                background: #e4f6ec;
-                color: #1b9a5b;
+                background: var(--green-soft);
+                color: var(--green);
+            }
+
+            .stat-icon.red {
+                background: var(--red-soft);
+                color: var(--red);
             }
 
             .stat-icon.amber {
-                background: #fff4de;
-                color: #c98100;
+                background: var(--amber-soft);
+                color: var(--amber);
             }
 
         .stat-value {
-            font-size: 26px;
+            font-size: 27px;
             font-weight: 700;
             line-height: 1;
+            letter-spacing: -.01em;
         }
 
         .stat-label {
             font-size: 13px;
             color: var(--muted);
-            margin-top: 4px;
+            margin-top: 5px;
+        }
+
+        .stat-sub {
+            font-size: 11.5px;
+            color: var(--muted);
+            margin-top: 1px;
+        }
+
+        /* ---------- Toolbar ---------- */
+        .toolbar {
+            padding: 16px 22px;
+            border-bottom: 1px solid var(--line);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        .seg {
+            display: inline-flex;
+            background: #f1f4f8;
+            border-radius: 11px;
+            padding: 4px;
+            gap: 2px;
+        }
+
+        .seg-btn {
+            border: 0;
+            background: transparent;
+            padding: 7px 14px;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #526173;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background .15s, color .15s;
+        }
+
+            .seg-btn:hover {
+                color: var(--ink);
+            }
+
+            .seg-btn.active {
+                background: #fff;
+                color: var(--brand-dark);
+                box-shadow: 0 1px 3px rgba(17, 40, 61, .12);
+            }
+
+        .seg-count {
+            background: rgba(107, 122, 140, .15);
+            border-radius: 999px;
+            font-size: 11.5px;
+            padding: 1px 8px;
+            font-weight: 700;
+        }
+
+        .seg-btn.active .seg-count {
+            background: var(--brand-soft);
+            color: var(--brand-dark);
         }
 
         .search-box {
             position: relative;
-            min-width: 280px;
+            width: 340px;
+            max-width: 100%;
         }
 
             .search-box i {
                 position: absolute;
-                left: 12px;
+                left: 13px;
                 top: 50%;
                 transform: translateY(-50%);
                 color: var(--muted);
+                pointer-events: none;
             }
 
             .search-box input {
-                padding-left: 36px;
-                height: 40px;
-                border-radius: 9px;
+                padding-left: 38px;
+                height: 42px;
+                border-radius: 10px;
                 border: 1px solid var(--line);
+                background: #fafbfd;
             }
 
                 .search-box input:focus {
+                    background: #fff;
                     border-color: var(--brand);
-                    box-shadow: 0 0 0 3px rgba(29,111,184,.12);
+                    box-shadow: 0 0 0 3px rgba(29, 111, 184, .12);
                 }
 
-        .org-table thead th {
-            background: #f8fafc;
-            font-size: 11.5px;
-            letter-spacing: .05em;
-            text-transform: uppercase;
-            color: #5b6b7e;
-            font-weight: 600;
-            white-space: nowrap;
-            padding: 13px 18px;
-            border-bottom: 1px solid var(--line);
+        /* ---------- Table ---------- */
+        .org-table {
+            margin: 0;
         }
 
-        .org-table td {
-            padding: 16px 18px;
-            vertical-align: middle;
-            font-size: 14px;
-        }
+            .org-table thead th {
+                background: #f8fafc;
+                font-size: 11.5px;
+                letter-spacing: .06em;
+                text-transform: uppercase;
+                color: #5b6b7e;
+                font-weight: 600;
+                white-space: nowrap;
+                padding: 13px 18px;
+                border-bottom: 1px solid var(--line);
+            }
 
-        .org-table tbody tr:hover {
-            background: #fafcff;
-        }
+            .org-table td {
+                padding: 16px 18px;
+                vertical-align: middle;
+                font-size: 14px;
+                border-bottom: 1px solid #eef1f5;
+            }
+
+            .org-table tbody tr:last-child td {
+                border-bottom: 0;
+            }
+
+            .org-table tbody tr {
+                transition: background .12s;
+            }
+
+                .org-table tbody tr:hover {
+                    background: #f8fbff;
+                }
 
         .org-logo {
-            width: 46px;
-            height: 46px;
-            border-radius: 10px;
+            width: 48px;
+            height: 48px;
+            border-radius: 11px;
             border: 1px solid var(--line);
             background: #fff;
             object-fit: contain;
@@ -133,15 +226,15 @@
         }
 
         .org-avatar {
-            width: 46px;
-            height: 46px;
-            border-radius: 10px;
-            background: #e6f0fa;
+            width: 48px;
+            height: 48px;
+            border-radius: 11px;
+            background: var(--brand-soft);
             color: var(--brand);
             display: grid;
             place-items: center;
             font-weight: 700;
-            font-size: 18px;
+            font-size: 19px;
             flex: 0 0 auto;
         }
 
@@ -152,59 +245,89 @@
         .org-address {
             color: var(--muted);
             font-size: 12.5px;
-            max-width: 320px;
+            max-width: 300px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
-        .code-pill, .prefix-pill {
-            font-family: Consolas, "Courier New", monospace;
-            font-size: 12.5px;
-            padding: 3px 9px;
-            border-radius: 6px;
-            display: inline-block;
+        .row-inactive td {
+            background: #fbfbfc;
         }
 
-        .code-pill {
-            background: #f1f4f8;
-            color: #3b4a5c;
+        .row-inactive .org-name {
+            color: #6b7a8c;
         }
 
-        .prefix-pill {
-            background: #e6f0fa;
-            color: var(--brand-dark);
-            font-weight: 600;
+        .row-inactive .org-logo, .row-inactive .org-avatar {
+            filter: grayscale(1);
+            opacity: .65;
         }
 
-        .btn-edit {
-            border: 1px solid var(--line);
-            background: #fff;
-            color: var(--ink);
-            border-radius: 8px;
+        .db-name {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 3px;
+        }
+
+        .table-foot {
+            padding: 13px 22px;
+            border-top: 1px solid var(--line);
             font-size: 13px;
-            font-weight: 600;
-            padding: 6px 14px;
+            color: var(--muted);
+            background: #fafbfd;
+            border-radius: 0 0 var(--radius) var(--radius);
         }
-
-            .btn-edit:hover {
-                border-color: var(--brand);
-                color: var(--brand);
-                background: #f5faff;
-            }
 
         .empty-state {
-            padding: 60px 20px;
+            padding: 64px 20px;
             text-align: center;
             color: var(--muted);
         }
 
-            .empty-state i {
-                font-size: 42px;
-                display: block;
-                margin-bottom: 10px;
-                opacity: .6;
+            .empty-state .empty-icon {
+                width: 72px;
+                height: 72px;
+                border-radius: 50%;
+                background: var(--brand-soft);
+                color: var(--brand);
+                display: grid;
+                place-items: center;
+                font-size: 32px;
+                margin: 0 auto 16px;
             }
+
+            .empty-state h3 {
+                font-size: 17px;
+                font-weight: 650;
+                color: var(--ink);
+                margin-bottom: 6px;
+            }
+
+        /* ---------- Creation status ---------- */
+        .job-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            padding: 14px 22px;
+            border-bottom: 1px solid #eef1f5;
+        }
+
+            .job-row:last-child {
+                border-bottom: 0;
+            }
+
+        .job-main {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .job-msg {
+            color: var(--muted);
+            font-size: 12.5px;
+            margin-top: 2px;
+        }
     </style>
 }
 
@@ -216,7 +339,7 @@
     </div>
 
     <a asp-controller="Admin" asp-action="Add" class="btn btn-brand">
-        <i class="bi bi-plus-circle me-2"></i>
+        <i class="bi bi-plus-lg me-2"></i>
         Add Organisation
     </a>
 </div>
@@ -240,7 +363,7 @@
 
 <!-- STATISTICS -->
 <div class="row g-3 mb-4">
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
         <div class="stat-card">
             <div class="stat-icon blue"><i class="bi bi-buildings"></i></div>
             <div>
@@ -249,27 +372,40 @@
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
         <div class="stat-card">
-            <div class="stat-icon green"><i class="bi bi-database-check"></i></div>
+            <div class="stat-icon green"><i class="bi bi-check-circle"></i></div>
             <div>
-                <div class="stat-value">@(existingDbs == null ? "-" : ready.ToString())</div>
-                <div class="stat-label">Databases Ready</div>
+                <div class="stat-value">@activeCount</div>
+                <div class="stat-label">Active</div>
             </div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-6 col-lg-3">
         <div class="stat-card">
-            <div class="stat-icon amber"><i class="bi bi-hourglass-split"></i></div>
+            <div class="stat-icon red"><i class="bi bi-slash-circle"></i></div>
             <div>
-                <div class="stat-value">@(existingDbs == null ? "-" : pending.ToString())</div>
-                <div class="stat-label">Database Pending</div>
+                <div class="stat-value">@inactiveCount</div>
+                <div class="stat-label">Inactive</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card">
+            <div class="stat-icon amber"><i class="bi bi-database-check"></i></div>
+            <div>
+                <div class="stat-value">@(existingDbs == null ? "-" : ready.ToString())</div>
+                <div class="stat-label">Databases Ready</div>
+                @if (existingDbs != null && pending > 0)
+                {
+                    <div class="stat-sub">@pending pending</div>
+                }
             </div>
         </div>
     </div>
 </div>
 
-<!-- CREATION STATUS -->
+<!-- DATABASE CREATION STATUS -->
 @if (jobs.Any())
 {
     <div class="panel mb-4">
@@ -280,69 +416,66 @@
             </h2>
         </div>
 
-        <div class="table-responsive">
-            <table class="table org-table mb-0">
-                <thead>
-                    <tr>
-                        <th>Code</th>
-                        <th>Organisation</th>
-                        <th>Status</th>
-                        <th>Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var j in jobs)
-                    {
-                        <tr>
-                            <td><span class="code-pill">@j.Code</span></td>
-                            <td class="fw-semibold">@j.Name</td>
-                            <td>
-                                @if (j.State == "Running")
-                                {
-                                    <span class="badge text-bg-warning">
-                                        <span class="spinner-border spinner-border-sm me-1"></span>In progress
-                                    </span>
-                                }
-                                else if (j.State == "Success")
-                                {
-                                    <span class="badge text-bg-success">Completed</span>
-                                }
-                                else
-                                {
-                                    <span class="badge text-bg-danger">Failed</span>
-                                }
-                            </td>
-                            <td class="text-muted small">@j.Message</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+        @foreach (var j in jobs)
+        {
+            <div class="job-row">
+                <div class="job-main">
+                    <div class="fw-semibold">@j.Name</div>
+                    <div class="job-msg">@(string.IsNullOrWhiteSpace(j.Message) ? "Waiting to start..." : j.Message)</div>
+                </div>
+
+                <span class="code-pill">@j.Code</span>
+
+                @if (j.State == "Running")
+                {
+                    <span class="badge text-bg-warning">
+                        <span class="spinner-border spinner-border-sm me-1"></span>In progress
+                    </span>
+                }
+                else if (j.State == "Success")
+                {
+                    <span class="badge text-bg-success">Completed</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-danger">Failed</span>
+                }
+            </div>
+        }
     </div>
 }
 
 <!-- ORGANISATION LIST -->
 <div class="panel">
-    <div class="panel-head">
-        <h2 class="panel-title">
-            <i class="bi bi-list-ul text-primary me-2"></i>
-            Registered Organisations
-        </h2>
+
+    <div class="toolbar">
+        <div class="seg" id="statusTabs" role="tablist" aria-label="Filter by status">
+            <button type="button" class="seg-btn active" data-status="">
+                All <span class="seg-count">@total</span>
+            </button>
+            <button type="button" class="seg-btn" data-status="active">
+                Active <span class="seg-count">@activeCount</span>
+            </button>
+            <button type="button" class="seg-btn" data-status="inactive">
+                Inactive <span class="seg-count">@inactiveCount</span>
+            </button>
+        </div>
 
         <div class="search-box">
             <i class="bi bi-search"></i>
             <input type="text" id="orgSearch" class="form-control"
-                   placeholder="Search by name, code, prefix or contact" autocomplete="off" />
+                   placeholder="Search name, code, prefix or contact" autocomplete="off" />
         </div>
     </div>
 
     <div class="table-responsive">
-        <table class="table org-table mb-0" id="orgTable">
+        <table class="table org-table" id="orgTable">
             <thead>
                 <tr>
                     <th>Organisation</th>
                     <th>Code</th>
                     <th>Login Prefix</th>
+                    <th>Status</th>
                     <th>Contact</th>
                     <th>Database</th>
                     <th class="text-end">Action</th>
@@ -362,7 +495,9 @@
                     (item.AppLoginPrefix ?? "") + " " + (item.ContactPerson ?? "") + " " +
                     (item.ContactNo ?? "")).ToLowerInvariant();
 
-                    <tr data-search="@searchText">
+                    <tr class="@(item.IsInactive ? "row-inactive" : "")"
+                        data-status="@(item.IsInactive ? "inactive" : "active")"
+                        data-search="@searchText">
                         <td>
                             <div class="d-flex align-items-center gap-3">
                                 @if (logoSrc != null)
@@ -386,7 +521,19 @@
                         <td><span class="prefix-pill">@item.AppLoginPrefix</span></td>
 
                         <td>
-                            <div>@item.ContactPerson</div>
+                            @* OrganisationMaster.Active: 0 = Active, 1 = Inactive *@
+                            @if (item.IsInactive)
+                            {
+                                <span class="status-badge inactive"><i class="bi bi-circle-fill"></i>Inactive</span>
+                            }
+                            else
+                            {
+                                <span class="status-badge active"><i class="bi bi-circle-fill"></i>Active</span>
+                            }
+                        </td>
+
+                        <td>
+                            <div class="fw-medium">@item.ContactPerson</div>
                             <div class="text-muted small">@item.ContactNo</div>
                             @if (!string.IsNullOrWhiteSpace(item.EmailId))
                             {
@@ -408,12 +555,12 @@
                             {
                                 <span class="badge text-bg-warning">Not created</span>
                             }
-                            <div class="text-muted small mt-1">@item.DatabaseName</div>
+                            <div class="db-name">@item.DatabaseName</div>
                         </td>
 
                         <td class="text-end">
                             <a asp-controller="Admin" asp-action="Edit"
-                               asp-route-code="@item.Code" class="btn btn-edit">
+                               asp-route-code="@item.Code" class="btn btn-soft">
                                 <i class="bi bi-pencil-square me-1"></i>
                                 Edit
                             </a>
@@ -424,37 +571,75 @@
         </table>
     </div>
 
-    <div id="noMatch" class="empty-state" style="@(organisations.Any() ? "display:none" : "")">
-        <i class="bi bi-building"></i>
-        <div id="noMatchText">
-            @(organisations.Any() ? "No organisation matches your search." : "No organisations registered yet. Click \"Add Organisation\" to create the first one.")
+    <!-- Empty: no organisation at all -->
+    @if (!organisations.Any())
+    {
+        <div class="empty-state">
+            <div class="empty-icon"><i class="bi bi-building-add"></i></div>
+            <h3>No organisations yet</h3>
+            <p class="mb-3">Register your first organisation to get started.</p>
+            <a asp-controller="Admin" asp-action="Add" class="btn btn-brand">
+                <i class="bi bi-plus-lg me-2"></i>Add Organisation
+            </a>
         </div>
+    }
+
+    <!-- Empty: filter / search has no result -->
+    <div id="noMatch" class="empty-state" style="display:none">
+        <div class="empty-icon"><i class="bi bi-search"></i></div>
+        <h3>No matching organisations</h3>
+        <p class="mb-0">Try a different search or status filter.</p>
     </div>
+
+    @if (organisations.Any())
+    {
+        <div class="table-foot">
+            Showing <strong id="shownCount">@total</strong> of <strong>@total</strong> organisations
+        </div>
+    }
 </div>
 
 @section Scripts {
     <script>
-        // Search filter
+        // Status tabs + search filter
         (function () {
             const input = document.getElementById('orgSearch');
+            const tabs = document.querySelectorAll('#statusTabs .seg-btn');
             const rows = document.querySelectorAll('#orgTable tbody tr');
             const empty = document.getElementById('noMatch');
+            const shown = document.getElementById('shownCount');
 
-            if (!input) return;
+            let status = '';
 
-            input.addEventListener('input', function () {
-                const term = this.value.trim().toLowerCase();
+            function applyFilter() {
+                const term = input.value.trim().toLowerCase();
                 let visible = 0;
 
                 rows.forEach(function (row) {
-                    const match = !term || row.dataset.search.indexOf(term) !== -1;
-                    row.style.display = match ? '' : 'none';
-                    if (match) visible++;
+                    const matchText = !term || row.dataset.search.indexOf(term) !== -1;
+                    const matchStatus = !status || row.dataset.status === status;
+                    const show = matchText && matchStatus;
+
+                    row.style.display = show ? '' : 'none';
+                    if (show) visible++;
                 });
+
+                if (shown) shown.textContent = visible;
 
                 if (rows.length > 0) {
                     empty.style.display = visible === 0 ? '' : 'none';
                 }
+            }
+
+            input.addEventListener('input', applyFilter);
+
+            tabs.forEach(function (tab) {
+                tab.addEventListener('click', function () {
+                    tabs.forEach(function (t) { t.classList.remove('active'); });
+                    tab.classList.add('active');
+                    status = tab.dataset.status;
+                    applyFilter();
+                });
             });
         })();
 

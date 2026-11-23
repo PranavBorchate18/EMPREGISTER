@@ -1,5 +1,4 @@
-﻿
-using Employee_Management_System.Models;
+﻿using Employee_Management_System.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Employee_Management_System.Data
@@ -117,6 +116,19 @@ namespace Employee_Management_System.Data
                     .HasColumnName("Email ID")
                     .HasMaxLength(150)
                     .IsRequired(false);
+
+                // =====================================
+                // ACTIVE FLAG
+                // 0 = Active, 1 = Inactive
+                // =====================================
+
+                // The SQL column is INT: 0 = Active, 1 = Inactive.
+                // true (inactive) is stored as 1, false (active) as 0.
+                entity.Property(x => x.IsInactive)
+                    .HasColumnName("Active")
+                    .HasColumnType("int")
+                    .HasConversion<int>()
+                    .IsRequired();
 
                 // =====================================
                 // INDEXES

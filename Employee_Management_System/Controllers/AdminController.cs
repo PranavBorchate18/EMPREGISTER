@@ -277,7 +277,8 @@ namespace Employee_Management_System.Controllers
                         EmailId = string.IsNullOrWhiteSpace(model.EmailId)
                             ? null
                             : model.EmailId,
-                        Image = logo
+                        Image = logo,
+                        IsInactive = !model.IsActive // 0 = Active, 1 = Inactive
                     });
 
                 await _organisations.SaveChangesAsync();
@@ -393,6 +394,9 @@ namespace Employee_Management_System.Controllers
                     ? null
                     : model.EmailId;
 
+                // 0 = Active, 1 = Inactive
+                entity.IsInactive = !model.IsActive;
+
                 if (newLogo != null)
                     entity.Image = newLogo;
                 else if (model.RemoveLogo)
@@ -400,11 +404,18 @@ namespace Employee_Management_System.Controllers
 
                 await _organisations.SaveChangesAsync();
 
+                // Apply the Active / Inactive change immediately
+                OrganisationStatusService.Invalidate(entity.Code);
+
                 _logger.LogInformation(
-                    "Organisation {Code} updated by admin.", entity.Code);
+                    "Organisation {Code} updated by admin. Inactive={Inactive}",
+                    entity.Code, entity.IsInactive);
 
                 TempData["AdminSuccess"] =
                     $"Organisation {entity.Code} updated successfully. " +
+                    (entity.IsInactive
+                        ? "The organisation is now INACTIVE and cannot be started. "
+                        : "") +
                     "The changes are effective immediately.";
 
                 return RedirectToAction(nameof(Index));
@@ -457,6 +468,7 @@ namespace Employee_Management_System.Controllers
                 ContactNo = e.ContactNo,
                 EmailId = e.EmailId,
                 ExistingLogo = e.Image,
+                IsActive = !e.IsInactive,
                 IsEdit = true
             };
         }

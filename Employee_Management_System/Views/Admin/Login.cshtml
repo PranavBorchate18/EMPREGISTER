@@ -8,10 +8,11 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Admin Login</title>
+    <title>Admin Login - Employee Management System</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
 
     <style>
         * {
@@ -19,158 +20,407 @@
         }
 
         body {
+            margin: 0;
+            font-family: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+            color: #172536;
+            -webkit-font-smoothing: antialiased;
+            background: #f3f5f9;
+        }
+
+        .auth-wrap {
             min-height: 100vh;
-            background: #eef1f6;
+            display: grid;
+            grid-template-columns: 1.05fr 1fr;
+        }
+
+        /* ---------- Left brand panel ---------- */
+        .auth-side {
+            background: radial-gradient(circle at 15% 10%, rgba(255,255,255,.10), transparent 40%), linear-gradient(150deg, #0f2742 0%, #14395f 55%, #1d6fb8 120%);
+            color: #fff;
+            padding: 56px 60px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .side-brand {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+            .side-brand .logo {
+                width: 46px;
+                height: 46px;
+                border-radius: 12px;
+                background: rgba(255,255,255,.15);
+                display: grid;
+                place-items: center;
+                font-size: 23px;
+            }
+
+            .side-brand .t1 {
+                font-weight: 700;
+                font-size: 17px;
+                line-height: 1.15;
+            }
+
+            .side-brand .t2 {
+                font-size: 12px;
+                opacity: .7;
+            }
+
+        .side-hero h1 {
+            font-size: 34px;
+            font-weight: 700;
+            letter-spacing: -.02em;
+            line-height: 1.2;
+            margin: 0 0 14px;
+        }
+
+        .side-hero p {
+            opacity: .8;
+            font-size: 15.5px;
+            max-width: 440px;
+            margin: 0 0 32px;
+        }
+
+        .feature {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+            .feature .f-ico {
+                width: 38px;
+                height: 38px;
+                border-radius: 10px;
+                background: rgba(255,255,255,.13);
+                display: grid;
+                place-items: center;
+                font-size: 17px;
+                flex: 0 0 auto;
+            }
+
+            .feature .f-title {
+                font-weight: 600;
+                font-size: 14.5px;
+            }
+
+            .feature .f-text {
+                font-size: 13px;
+                opacity: .72;
+            }
+
+        .side-foot {
+            font-size: 12.5px;
+            opacity: .6;
+        }
+
+        /* ---------- Right form panel ---------- */
+        .auth-main {
             display: grid;
             place-items: center;
-            font-family: Segoe UI, Arial, sans-serif;
-            padding: 20px;
-            color: #172536;
+            padding: 32px 24px;
         }
 
         .login-card {
             width: 100%;
-            max-width: 430px;
-            background: #fff;
-            border-radius: 16px;
-            padding: 36px;
-            box-shadow: 0 18px 50px #11283d24;
+            max-width: 410px;
         }
 
-        .icon {
-            width: 56px;
-            height: 56px;
-            border-radius: 14px;
-            background: #1d6fb8;
-            color: white;
-            display: grid;
-            place-items: center;
-            font-size: 25px;
-            margin: 0 auto 18px;
+        .mobile-brand {
+            display: none;
+            text-align: center;
+            margin-bottom: 26px;
         }
+
+            .mobile-brand .logo {
+                width: 54px;
+                height: 54px;
+                border-radius: 14px;
+                background: #1d6fb8;
+                color: #fff;
+                display: inline-grid;
+                place-items: center;
+                font-size: 26px;
+            }
+
+        .login-card h2 {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -.015em;
+            margin: 0 0 6px;
+        }
+
+        .login-card .lead {
+            color: #6b7a8c;
+            font-size: 14.5px;
+            margin: 0 0 28px;
+        }
+
+        .form-label {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: .04em;
+            color: #3b4a5c;
+            text-transform: uppercase;
+            margin-bottom: 7px;
+        }
+
+        .input-icon {
+            position: relative;
+        }
+
+            .input-icon > i.lead-ico {
+                position: absolute;
+                left: 14px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: #8795a6;
+                font-size: 16px;
+                pointer-events: none;
+            }
 
         .form-control {
-            height: 48px;
-            border-radius: 8px;
+            height: 50px;
+            border-radius: 11px;
+            border-color: #d5dde8;
+            padding-left: 42px;
+            font-size: 15px;
         }
 
             .form-control:focus {
                 border-color: #1d6fb8;
-                box-shadow: 0 0 0 .2rem #1d6fb820;
+                box-shadow: 0 0 0 3px rgba(29, 111, 184, .14);
             }
 
-        .btn-primary {
-            height: 48px;
-            background: #1d6fb8;
+        .toggle-pass {
+            position: absolute;
+            right: 6px;
+            top: 50%;
+            transform: translateY(-50%);
             border: 0;
-            border-radius: 8px;
-            font-weight: 600;
+            background: transparent;
+            color: #6b7a8c;
+            width: 40px;
+            height: 40px;
+            border-radius: 9px;
+            font-size: 17px;
         }
 
-            .btn-primary:hover {
-                background: #155b99;
+            .toggle-pass:hover {
+                background: #f1f4f8;
+                color: #172536;
             }
 
-            .btn-primary:disabled {
+        .btn-login {
+            height: 50px;
+            width: 100%;
+            border: 0;
+            border-radius: 11px;
+            background: #1d6fb8;
+            color: #fff;
+            font-weight: 600;
+            font-size: 15px;
+            box-shadow: 0 4px 14px rgba(29, 111, 184, .32);
+            transition: background .15s, transform .05s;
+        }
+
+            .btn-login:hover {
+                background: #155a98;
+            }
+
+            .btn-login:active {
+                transform: translateY(1px);
+            }
+
+            .btn-login:disabled {
                 opacity: .75;
                 cursor: not-allowed;
             }
 
-        .back-link {
-            color: #1d6fb8;
+        .alert-danger {
+            background: #fdecec;
+            color: #8f1d17;
+            border: 0;
+            border-radius: 11px;
+            font-size: 14px;
         }
 
-        @@media (max-width: 480px) {
-            .login-card {
-                padding: 26px 20px;
+        .back-link {
+            color: #1d6fb8;
+            font-weight: 500;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+            .back-link:hover {
+                text-decoration: underline;
+            }
+
+        .caps-hint {
+            display: none;
+            color: #b26a00;
+            font-size: 12.5px;
+            margin-top: 6px;
+        }
+
+        @@media (max-width: 900px) {
+            .auth-wrap {
+                grid-template-columns: 1fr;
+            }
+
+            .auth-side {
+                display: none;
+            }
+
+            .mobile-brand {
+                display: block;
+            }
+
+            .auth-main {
+                padding-top: 44px;
+                align-items: start;
             }
         }
     </style>
 </head>
 
 <body>
-    <div class="login-card">
+    <div class="auth-wrap">
 
-        <div class="text-center mb-4">
-            <div class="icon">
-                <i class="bi bi-shield-lock"></i>
+        <!-- BRAND PANEL -->
+        <aside class="auth-side">
+            <div class="side-brand">
+                <div class="logo"><i class="bi bi-buildings"></i></div>
+                <div>
+                    <div class="t1">Employee Management System</div>
+                    <div class="t2">Administration Console</div>
+                </div>
             </div>
 
-            <h4 class="fw-bold mb-1">Admin Login</h4>
-            <p class="text-muted mb-0">Sign in to manage organisations</p>
-        </div>
+            <div class="side-hero">
+                <h1>Manage every organisation from one place.</h1>
+                <p>Register organisations, control access and keep their details up to date.</p>
 
-        @if (ViewBag.Error != null)
-        {
-            <div class="alert alert-danger py-2" role="alert">
-                <i class="bi bi-exclamation-circle me-2"></i>
-                @ViewBag.Error
-            </div>
-        }
+                <div class="feature">
+                    <div class="f-ico"><i class="bi bi-building-add"></i></div>
+                    <div>
+                        <div class="f-title">Organisation onboarding</div>
+                        <div class="f-text">Add a new organisation and its database in a few clicks.</div>
+                    </div>
+                </div>
 
-        <form id="adminLoginForm"
-              asp-controller="Admin"
-              asp-action="Login"
-              method="post">
+                <div class="feature">
+                    <div class="f-ico"><i class="bi bi-toggles"></i></div>
+                    <div>
+                        <div class="f-title">Activate or deactivate</div>
+                        <div class="f-text">Control which organisations are allowed to start.</div>
+                    </div>
+                </div>
 
-            @Html.AntiForgeryToken()
-
-            <div class="mb-3">
-                <label class="form-label fw-semibold" for="name">
-                    Name
-                </label>
-
-                <input class="form-control"
-                       id="name"
-                       name="name"
-                       type="text"
-                       maxlength="100"
-                       placeholder="Enter admin name"
-                       autocomplete="username"
-                       required
-                       autofocus />
+                <div class="feature">
+                    <div class="f-ico"><i class="bi bi-pencil-square"></i></div>
+                    <div>
+                        <div class="f-title">Instant updates</div>
+                        <div class="f-text">Edits apply everywhere as soon as they are saved.</div>
+                    </div>
+                </div>
             </div>
 
-            <div class="mb-4">
-                <label class="form-label fw-semibold" for="password">
-                    Password
-                </label>
+            <div class="side-foot">Authorised administrators only.</div>
+        </aside>
 
-                <input class="form-control"
-                       id="password"
-                       name="password"
-                       type="password"
-                       placeholder="Enter password"
-                       autocomplete="current-password"
-                       required />
+        <!-- LOGIN FORM -->
+        <main class="auth-main">
+            <div class="login-card">
+
+                <div class="mobile-brand">
+                    <span class="logo"><i class="bi bi-buildings"></i></span>
+                </div>
+
+                <h2>Admin sign in</h2>
+                <p class="lead">Enter your credentials to manage organisations.</p>
+
+                @if (ViewBag.Error != null)
+                {
+                    <div class="alert alert-danger py-2 d-flex align-items-start" role="alert">
+                        <i class="bi bi-exclamation-circle me-2 mt-1"></i>
+                        <div>@ViewBag.Error</div>
+                    </div>
+                }
+
+                <form id="adminLoginForm"
+                      asp-controller="Admin"
+                      asp-action="Login"
+                      method="post">
+
+                    @Html.AntiForgeryToken()
+
+                    <div class="mb-3">
+                        <label class="form-label" for="name">Name</label>
+
+                        <div class="input-icon">
+                            <i class="bi bi-person lead-ico"></i>
+                            <input class="form-control"
+                                   id="name"
+                                   name="name"
+                                   type="text"
+                                   maxlength="100"
+                                   placeholder="Enter admin name"
+                                   autocomplete="username"
+                                   required
+                                   autofocus />
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="password">Password</label>
+
+                        <div class="input-icon">
+                            <i class="bi bi-lock lead-ico"></i>
+                            <input class="form-control"
+                                   id="password"
+                                   name="password"
+                                   type="password"
+                                   placeholder="Enter password"
+                                   autocomplete="current-password"
+                                   style="padding-right:48px"
+                                   required />
+
+                            <button type="button" class="toggle-pass" id="togglePass"
+                                    aria-label="Show or hide password" tabindex="-1">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+
+                        <div class="caps-hint" id="capsHint">
+                            <i class="bi bi-exclamation-triangle me-1"></i>Caps Lock is on
+                        </div>
+                    </div>
+
+                    <button id="loginButton" class="btn-login" type="submit">
+                        <span id="loginButtonText">
+                            <i class="bi bi-box-arrow-in-right me-2"></i>Sign in
+                        </span>
+
+                        <span id="loginSpinner" class="d-none">
+                            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                            Signing in...
+                        </span>
+                    </button>
+                </form>
+
+                <div class="text-center mt-4">
+                    <a asp-controller="Organisation" asp-action="Index" class="back-link">
+                        <i class="bi bi-arrow-left me-1"></i>
+                        Back to Organisation Selection
+                    </a>
+                </div>
             </div>
-
-            <button id="loginButton"
-                    class="btn btn-primary w-100"
-                    type="submit">
-
-                <span id="loginButtonText">
-                    <i class="bi bi-box-arrow-in-right me-2"></i>
-                    Login
-                </span>
-
-                <span id="loginSpinner"
-                      class="d-none">
-                    <span class="spinner-border spinner-border-sm me-2"
-                          aria-hidden="true"></span>
-                    Signing in...
-                </span>
-            </button>
-        </form>
-
-        <div class="text-center mt-3">
-            <a asp-controller="Organisation"
-               asp-action="Index"
-               class="text-decoration-none small back-link">
-                <i class="bi bi-arrow-left me-1"></i>
-                Back to Organisation Selection
-            </a>
-        </div>
+        </main>
     </div>
 
     <script>
@@ -178,8 +428,24 @@
         const loginButton = document.getElementById("loginButton");
         const loginButtonText = document.getElementById("loginButtonText");
         const loginSpinner = document.getElementById("loginSpinner");
+        const passwordInput = document.getElementById("password");
+        const togglePass = document.getElementById("togglePass");
+        const capsHint = document.getElementById("capsHint");
 
         let isSubmitting = false;
+
+        togglePass.addEventListener("click", function () {
+            const show = passwordInput.type === "password";
+            passwordInput.type = show ? "text" : "password";
+            togglePass.innerHTML = show
+                ? '<i class="bi bi-eye-slash"></i>'
+                : '<i class="bi bi-eye"></i>';
+        });
+
+        passwordInput.addEventListener("keyup", function (e) {
+            capsHint.style.display =
+                e.getModifierState && e.getModifierState("CapsLock") ? "block" : "none";
+        });
 
         loginForm.addEventListener("submit", function (event) {
             if (isSubmitting) {

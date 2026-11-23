@@ -1,4 +1,3 @@
-
 using Employee_Management_System.Data;
 using Employee_Management_System.Services;
 using Microsoft.EntityFrameworkCore;
@@ -133,10 +132,44 @@ builder.Services.AddSingleton<ActiveSessionService>();
 builder.Services.AddScoped<OrganisationProvisioningService>();
 
 // ==========================================
+// ORGANISATION ACTIVE / INACTIVE STATUS
+// ==========================================
+
+builder.Services.AddSingleton<OrganisationStatusService>();
+
+// ==========================================
 // BUILD APPLICATION
 // ==========================================
 
 var app = builder.Build();
+
+// ==========================================
+// ENSURE OrganisationMaster.Active COLUMN EXISTS
+// 0 = Active, 1 = Inactive
+// ==========================================
+
+using (var startupScope = app.Services.CreateScope())
+{
+    try
+    {
+        var organisationDb = startupScope.ServiceProvider
+            .GetRequiredService<OrganisationDbContext>();
+
+        organisationDb.Database.ExecuteSqlRaw(
+            @"IF COL_LENGTH('dbo.OrganisationMaster', 'Active') IS NULL
+                  ALTER TABLE dbo.OrganisationMaster
+                  ADD [Active] INT NOT NULL
+                      CONSTRAINT DF_OrganisationMaster_Active DEFAULT (0);
+
+              IF COL_LENGTH('dbo.OrganisationMaster', 'Active') IS NOT NULL
+                  EXEC('UPDATE dbo.OrganisationMaster SET [Active] = 0 WHERE [Active] IS NULL');");
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex,
+            "Could not verify OrganisationMaster.Active column. Run SQL/Add_Active_Column.sql manually.");
+    }
+}
 
 // ==========================================
 // ERROR HANDLING
@@ -236,6 +269,49 @@ app.Use(async (context, next) =>
                     ".EmployeeManagement.Session"));
 
         context.Response.Redirect("/Organisation/Index");
+        return;
+    }
+
+    // --------------------------------------
+    // INACTIVE ORGANISATION CHECK
+    // OrganisationMaster.Active: 0 = Active, 1 = Inactive
+    // An inactive organisation cannot be used.
+    // --------------------------------------
+
+    var organisationStatus = await context.RequestServices
+        .GetRequiredService<OrganisationStatusService>()
+        .GetAsync(organisationCode, context.RequestAborted);
+
+    if (organisationStatus.IsInactive)
+    {
+        context.Session.Clear();
+
+        context.Session.SetString(
+            "InactiveOrganisationName",
+            string.IsNullOrWhiteSpace(organisationStatus.Name)
+                ? organisationCode
+                : organisationStatus.Name);
+
+        // AJAX request
+        if (string.Equals(
+            context.Request.Headers["X-Requested-With"].ToString(),
+            "XMLHttpRequest",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode =
+                StatusCodes.Status403Forbidden;
+
+            await context.Response.WriteAsJsonAsync(new
+            {
+                success = false,
+                message = "This organisation is inactive. Please contact the administrator."
+            });
+        }
+        else
+        {
+            context.Response.Redirect("/Organisation/Index");
+        }
+
         return;
     }
 

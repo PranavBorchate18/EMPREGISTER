@@ -5,6 +5,14 @@
     string initial = adminName.Length > 0
         ? adminName.Substring(0, 1).ToUpperInvariant()
         : "A";
+
+    string currentAction =
+        ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+
+    bool orgNavActive =
+        currentAction == "Index" ||
+        currentAction == "Add" ||
+        currentAction == "Edit";
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -21,11 +29,20 @@
         :root {
             --brand: #1d6fb8;
             --brand-dark: #155a98;
+            --brand-soft: #e8f1fa;
             --navy: #0f2742;
             --ink: #172536;
             --muted: #6b7a8c;
             --line: #e3e8ef;
             --page: #f3f5f9;
+            --green: #17794a;
+            --green-soft: #e4f6ec;
+            --red: #b3261e;
+            --red-soft: #fdecec;
+            --amber: #b26a00;
+            --amber-soft: #fff4de;
+            --radius: 14px;
+            --shadow: 0 1px 2px rgba(17, 40, 61, .05), 0 4px 14px rgba(17, 40, 61, .04);
         }
 
         * {
@@ -47,7 +64,7 @@
         .admin-topbar {
             background: linear-gradient(90deg, #0f2742 0%, #14395f 100%);
             color: #fff;
-            box-shadow: 0 2px 10px rgba(15, 39, 66, .25);
+            box-shadow: 0 2px 12px rgba(15, 39, 66, .28);
             position: sticky;
             top: 0;
             z-index: 100;
@@ -56,11 +73,12 @@
             .admin-topbar .inner {
                 max-width: 1400px;
                 margin: 0 auto;
-                padding: 12px 28px;
+                padding: 0 28px;
+                height: 68px;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 16px;
+                gap: 24px;
             }
 
         .brand {
@@ -69,13 +87,18 @@
             gap: 12px;
             color: #fff;
             text-decoration: none;
+            flex: 0 0 auto;
         }
+
+            .brand:hover {
+                color: #fff;
+            }
 
         .brand-icon {
             width: 40px;
             height: 40px;
-            border-radius: 10px;
-            background: rgba(255,255,255,.14);
+            border-radius: 11px;
+            background: rgba(255, 255, 255, .14);
             display: grid;
             place-items: center;
             font-size: 20px;
@@ -83,22 +106,53 @@
 
         .brand-title {
             font-weight: 700;
-            font-size: 16px;
+            font-size: 15.5px;
             line-height: 1.15;
         }
 
         .brand-sub {
-            font-size: 12px;
+            font-size: 11.5px;
             opacity: .7;
+            letter-spacing: .02em;
         }
+
+        .admin-nav {
+            display: flex;
+            gap: 6px;
+            flex: 1;
+        }
+
+        .nav-pill {
+            color: rgba(255, 255, 255, .78);
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background .15s, color .15s;
+        }
+
+            .nav-pill:hover {
+                background: rgba(255, 255, 255, .10);
+                color: #fff;
+            }
+
+            .nav-pill.active {
+                background: rgba(255, 255, 255, .16);
+                color: #fff;
+                font-weight: 600;
+            }
 
         .user-chip {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 4px 12px 4px 4px;
+            padding: 4px 14px 4px 4px;
             border-radius: 999px;
-            background: rgba(255,255,255,.10);
+            background: rgba(255, 255, 255, .10);
             font-size: 14px;
         }
 
@@ -111,19 +165,20 @@
             display: grid;
             place-items: center;
             font-weight: 700;
+            font-size: 14px;
         }
 
         .btn-logout {
-            border: 1px solid rgba(255,255,255,.35);
+            border: 1px solid rgba(255, 255, 255, .35);
             color: #fff;
             background: transparent;
-            border-radius: 8px;
+            border-radius: 9px;
             font-size: 14px;
-            padding: 6px 14px;
+            padding: 7px 14px;
         }
 
             .btn-logout:hover {
-                background: rgba(255,255,255,.12);
+                background: rgba(255, 255, 255, .14);
                 color: #fff;
             }
 
@@ -133,47 +188,52 @@
             width: 100%;
             max-width: 1400px;
             margin: 0 auto;
-            padding: 28px;
+            padding: 30px 28px 40px;
         }
 
         .page-head {
             display: flex;
-            align-items: flex-start;
+            align-items: flex-end;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 16px;
-            margin-bottom: 24px;
+            margin-bottom: 26px;
         }
 
         .page-title {
-            font-size: 26px;
+            font-size: 27px;
             font-weight: 700;
             margin: 0;
-            letter-spacing: -.01em;
+            letter-spacing: -.015em;
         }
 
         .page-sub {
             color: var(--muted);
-            margin: 4px 0 0;
+            margin: 5px 0 0;
             font-size: 14px;
         }
 
         .crumbs {
             font-size: 13px;
             color: var(--muted);
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
 
             .crumbs a {
                 color: var(--brand);
                 text-decoration: none;
+                font-weight: 500;
             }
+
+                .crumbs a:hover {
+                    text-decoration: underline;
+                }
 
         .panel {
             background: #fff;
             border: 1px solid var(--line);
-            border-radius: 14px;
-            box-shadow: 0 1px 3px rgba(17, 40, 61, .05);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
         }
 
         .panel-head {
@@ -182,7 +242,7 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
+            gap: 14px;
             flex-wrap: wrap;
         }
 
@@ -196,13 +256,15 @@
             padding: 22px;
         }
 
+        /* ---------- Buttons ---------- */
         .btn-brand {
             background: var(--brand);
             border-color: var(--brand);
             color: #fff;
             font-weight: 600;
-            border-radius: 9px;
-            padding: 9px 18px;
+            border-radius: 10px;
+            padding: 10px 20px;
+            box-shadow: 0 2px 8px rgba(29, 111, 184, .28);
         }
 
             .btn-brand:hover {
@@ -215,28 +277,111 @@
                 opacity: .75;
             }
 
+        .btn-soft {
+            border: 1px solid var(--line);
+            background: #fff;
+            color: var(--ink);
+            border-radius: 9px;
+            font-size: 13.5px;
+            font-weight: 600;
+            padding: 7px 14px;
+        }
+
+            .btn-soft:hover {
+                border-color: var(--brand);
+                color: var(--brand);
+                background: #f5faff;
+            }
+
+        /* ---------- Shared components ---------- */
+        .code-pill, .prefix-pill {
+            font-family: Consolas, "Courier New", monospace;
+            font-size: 12.5px;
+            padding: 3px 9px;
+            border-radius: 6px;
+            display: inline-block;
+        }
+
+        .code-pill {
+            background: #f1f4f8;
+            color: #3b4a5c;
+        }
+
+        .prefix-pill {
+            background: var(--brand-soft);
+            color: var(--brand-dark);
+            font-weight: 600;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+            .status-badge i {
+                font-size: 7px;
+            }
+
+            .status-badge.active {
+                background: var(--green-soft);
+                color: var(--green);
+            }
+
+            .status-badge.inactive {
+                background: var(--red-soft);
+                color: var(--red);
+            }
+
         .alert {
-            border-radius: 10px;
+            border-radius: 11px;
+            border: 0;
+        }
+
+        .alert-success {
+            background: #e4f6ec;
+            color: #17613d;
+        }
+
+        .alert-danger {
+            background: #fdecec;
+            color: #8f1d17;
         }
 
         .admin-footer {
             text-align: center;
             color: var(--muted);
             font-size: 12px;
-            padding: 18px;
+            padding: 20px;
+        }
+
+        @@media (max-width: 991px) {
+            .admin-nav {
+                display: none;
+            }
         }
 
         @@media (max-width: 767px) {
             .admin-main {
-                padding: 16px;
+                padding: 18px 16px 30px;
             }
 
             .admin-topbar .inner {
-                padding: 10px 16px;
+                padding: 0 16px;
+                height: 62px;
             }
 
             .user-name, .brand-sub {
                 display: none;
+            }
+
+            .user-chip {
+                padding-right: 4px;
             }
         }
     </style>
@@ -255,6 +400,14 @@
                     <div class="brand-sub">Administration Console</div>
                 </span>
             </a>
+
+            <nav class="admin-nav">
+                <a class="nav-pill @(orgNavActive ? "active" : "")"
+                   asp-controller="Admin" asp-action="Index">
+                    <i class="bi bi-building"></i>
+                    Organisations
+                </a>
+            </nav>
 
             <div class="d-flex align-items-center gap-3">
 
@@ -279,7 +432,7 @@
     </main>
 
     <div class="admin-footer">
-        Employee Management System &middot; Administration
+        Employee Management System &middot; Administration Console
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

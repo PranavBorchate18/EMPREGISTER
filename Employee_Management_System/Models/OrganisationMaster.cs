@@ -1,5 +1,4 @@
-﻿
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Employee_Management_System.Models
@@ -91,5 +90,16 @@ namespace Employee_Management_System.Models
         [EmailAddress]
         [Display(Name = "Email ID")]
         public string? EmailId { get; set; }
+
+        // =====================================
+        // ACTIVE FLAG
+        // SQL COLUMN: Active (bit)
+        // 0 = Active   (organisation can start)
+        // 1 = Inactive (organisation cannot start)
+        // =====================================
+
+        [Column("Active")]
+        [Display(Name = "Inactive Flag (0 = Active, 1 = Inactive)")]
+        public bool IsInactive { get; set; }
     }
 }

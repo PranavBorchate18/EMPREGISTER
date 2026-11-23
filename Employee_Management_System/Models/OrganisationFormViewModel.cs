@@ -21,6 +21,11 @@
         public string? ExistingLogo { get; set; }
         public bool RemoveLogo { get; set; }
 
+        // Organisation status chosen by the admin.
+        // true  = Active   -> stored in OrganisationMaster.Active as 0
+        // false = Inactive -> stored in OrganisationMaster.Active as 1
+        public bool IsActive { get; set; } = true;
+
         public bool IsEdit { get; set; }
 
         /// <summary>

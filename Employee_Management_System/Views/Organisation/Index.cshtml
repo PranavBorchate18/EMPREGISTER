@@ -112,6 +112,84 @@
                 right: 12px;
             }
         }
+
+        /* ---------- Inactive organisation popup ---------- */
+        .inactive-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            background: rgba(15, 39, 66, .55);
+            backdrop-filter: blur(2px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            animation: inactiveFade .18s ease-out;
+        }
+
+        .inactive-dialog {
+            width: 100%;
+            max-width: 420px;
+            background: #fff;
+            border-radius: 16px;
+            padding: 32px 30px 26px;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+            animation: inactiveRise .22s ease-out;
+        }
+
+        .inactive-icon {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 16px;
+            border-radius: 50%;
+            background: #fdecec;
+            color: #d93025;
+            display: grid;
+            place-items: center;
+            font-size: 30px;
+        }
+
+        .inactive-dialog h2 {
+            font-size: 20px;
+            font-weight: 700;
+            margin: 0 0 10px;
+        }
+
+        .inactive-dialog p {
+            color: #526173;
+            margin: 0 0 8px;
+            font-size: 14.5px;
+        }
+
+        .inactive-dialog .btn {
+            margin-top: 14px;
+            border-radius: 9px;
+            font-weight: 600;
+            padding: 10px;
+        }
+
+        @@keyframes inactiveFade {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        @@keyframes inactiveRise {
+            from {
+                transform: translateY(12px);
+                opacity: 0;
+            }
+
+            to {
+                transform: none;
+                opacity: 1;
+            }
+        }
     </style>
 </head>
 
@@ -273,6 +351,32 @@
         }
 
     </script>
+
+
+    @if (ViewBag.InactiveOrganisation != null)
+    {
+        <div class="inactive-overlay" id="inactiveOverlay"
+             role="dialog" aria-modal="true" aria-labelledby="inactiveTitle">
+            <div class="inactive-dialog">
+                <div class="inactive-icon"><i class="bi bi-slash-circle"></i></div>
+                <h2 id="inactiveTitle">Organisation Inactive</h2>
+                <p><strong>@ViewBag.InactiveOrganisation</strong> is currently inactive and cannot be started.</p>
+                <p class="small">Please contact your administrator to activate this organisation.</p>
+                <button type="button" class="btn btn-primary w-100" id="inactiveOk">OK</button>
+            </div>
+        </div>
+
+        <script>
+            (function () {
+                const overlay = document.getElementById('inactiveOverlay');
+                const ok = document.getElementById('inactiveOk');
+                function close() { overlay.remove(); }
+                ok.addEventListener('click', close);
+                document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+                ok.focus();
+            })();
+        </script>
+    }
 
 </body>
 </html>

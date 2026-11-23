@@ -48,6 +48,16 @@ namespace Employee_Management_System.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
+            // Organisation became inactive while it was in use
+            string? inactiveName =
+                HttpContext.Session.GetString("InactiveOrganisationName");
+
+            if (!string.IsNullOrWhiteSpace(inactiveName))
+            {
+                ViewBag.InactiveOrganisation = inactiveName;
+                HttpContext.Session.Remove("InactiveOrganisationName");
+            }
+
             return View();
         }
 
@@ -122,6 +132,27 @@ namespace Employee_Management_System.Controllers
                         " -> Code NOT found in OrganisationMaster";
 
                     ViewBag.Error = "Invalid Organisation Code.";
+
+                    return View();
+                }
+
+                // --------------------------------------
+                // ACTIVE FLAG CHECK
+                // OrganisationMaster.Active: 0 = Active, 1 = Inactive
+                // --------------------------------------
+
+                if (organisation.IsInactive)
+                {
+                    _logger.LogWarning(
+                        "Inactive organisation blocked: {Code}",
+                        organisation.Code);
+
+                    _lastPost += " -> Organisation is INACTIVE";
+
+                    ViewBag.InactiveOrganisation =
+                        string.IsNullOrWhiteSpace(organisation.OrganisationName)
+                            ? organisation.AppLoginPrefix
+                            : organisation.OrganisationName;
 
                     return View();
                 }
