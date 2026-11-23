@@ -158,24 +158,15 @@ namespace Employee_Management_System.Controllers
                 }
 
                 // --------------------------------------
-                // STEP 2: VALIDATE DATABASE NAME
+                // STEP 2: DATABASE NAME
+                // Every organisation uses the single application
+                // database PayData_Stm. OrganisationMaster.DatabaseName
+                // is not used to pick a database any more.
                 // --------------------------------------
 
                 string databaseName =
-                    organisation.DatabaseName?.Trim() ?? "";
-
-                if (!OrganisationDatabaseHelper.IsValidDatabaseName(
-                    databaseName))
-                {
-                    _logger.LogError(
-                        "Organisation {Code} has invalid DatabaseName.",
-                        code);
-
-                    ViewBag.Error =
-                        "Database is not configured for this organisation.";
-
-                    return View();
-                }
+                    OrganisationDatabaseHelper.ResolveDatabaseName(
+                        organisation.DatabaseName);
 
                 if (string.IsNullOrWhiteSpace(
                     organisation.OrganisationName))

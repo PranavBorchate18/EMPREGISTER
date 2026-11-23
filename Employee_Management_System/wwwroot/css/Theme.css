@@ -90,17 +90,34 @@ a {
     }
 
 /* ==========================================================================
-   SIDEBAR
+   SIDEBAR  -  light / white theme
+   --------------------------------------------------------------------------
+   All sidebar colours are defined once in the variables below, so the look
+   can be changed from this one place.
    ========================================================================== */
 .sidebar {
+    --sb-bg: #ffffff;
+    --sb-border: #e3e8ef;
+    --sb-text: #3c4b5d;
+    --sb-text-soft: #5d6c7f;
+    --sb-section: #8795a7;
+    --sb-icon: #7a899b;
+    --sb-hover-bg: #f2f6fb;
+    /* Mouse-over colour (same blue as the primary buttons) */
+    --sb-hover-solid: #0d6efd;
+    --sb-hover-solid-text: #ffffff;
+    --sb-active-bg: #e8f1fa;
+    --sb-active-text: #165a98;
+    --sb-active-bar: #1d6fb8;
     width: 264px;
-    background: var(--ems-nav);
-    background: linear-gradient(180deg, var(--ems-nav) 0%, var(--ems-nav-deep) 100%);
-    border-right: 1px solid rgba(255, 255, 255, .05);
+    background: var(--sb-bg);
+    border-right: 1px solid var(--sb-border);
+    box-shadow: 4px 0 24px rgba(17, 40, 61, .04);
     display: flex;
     flex-direction: column;
 }
 
+/* ---------- Brand / logo ---------- */
 .sidebar-brand {
     min-height: 72px;
     padding: 16px 20px;
@@ -109,7 +126,9 @@ a {
     line-height: 1.25;
     font-weight: 650;
     letter-spacing: .01em;
-    border-bottom: 1px solid rgba(255, 255, 255, .08);
+    color: var(--ems-ink);
+    background: var(--sb-bg);
+    border-bottom: 1px solid var(--sb-border);
 }
 
     .sidebar-brand i {
@@ -120,6 +139,7 @@ a {
         height: 40px;
         margin: 0;
         font-size: 20px;
+        color: #fff;
         background: var(--ems-accent);
         border-radius: 10px;
     }
@@ -127,10 +147,11 @@ a {
     .sidebar-brand small {
         display: block;
         font-weight: 400;
-        opacity: .65;
         font-size: 11.5px;
+        color: var(--ems-muted);
     }
 
+/* ---------- Menu ---------- */
 .sidebar-menu {
     padding: 14px 12px 24px;
     flex: 1;
@@ -141,39 +162,59 @@ a {
     }
 
 .sidebar-section {
-    padding: 16px 12px 6px;
-    font-size: 11.5px;
+    padding: 18px 12px 6px;
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: .06em;
-    color: rgba(255, 255, 255, .45);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--sb-section);
 }
 
 .sidebar-menu .nav-link {
-    color: rgba(255, 255, 255, .82);
+    color: var(--sb-text);
     padding: 9px 12px;
     font-size: 14px;
     font-weight: 500;
     border-radius: 8px;
     position: relative;
     line-height: 1.3;
+    transition: background-color .15s ease, color .15s ease;
 }
 
     .sidebar-menu .nav-link i {
         width: 24px;
         margin-right: 10px;
         font-size: 16px;
-        opacity: .85;
+        color: var(--sb-icon);
+        transition: color .15s ease;
     }
 
-    .sidebar-menu .nav-link:hover {
-        background: var(--ems-nav-hover);
-        color: #fff;
+    /* Mouse-over: solid blue + white text (also for the active item) */
+    .sidebar-menu .nav-link:hover,
+    .sidebar-menu .nav-link.active:hover,
+    .sidebar-menu .nav-link:focus-visible {
+        background: var(--sb-hover-solid);
+        color: var(--sb-hover-solid-text);
+        box-shadow: 0 2px 8px rgba(13, 110, 253, .28);
     }
+
+        .sidebar-menu .nav-link:hover i,
+        .sidebar-menu .nav-link.active:hover i,
+        .sidebar-menu .nav-link:focus-visible i,
+        .sidebar-menu .nav-link:hover .bi-chevron-down,
+        .sidebar-dropdown-btn[aria-expanded="true"]:hover i {
+            color: var(--sb-hover-solid-text);
+        }
 
     .sidebar-menu .nav-link.active {
-        background: rgba(255, 255, 255, .12);
-        color: #fff;
+        background: var(--sb-active-bg);
+        color: var(--sb-active-text);
+        font-weight: 600;
     }
+
+        .sidebar-menu .nav-link.active i {
+            color: var(--ems-accent);
+        }
 
         .sidebar-menu .nav-link.active::before {
             content: "";
@@ -183,17 +224,24 @@ a {
             bottom: 8px;
             width: 3px;
             border-radius: 0 3px 3px 0;
-            background: #5fb0f0;
+            background: var(--sb-active-bar);
         }
 
+/* ---------- Dropdown groups ---------- */
 .sidebar-dropdown-btn[aria-expanded="true"] {
-    color: #fff;
+    color: var(--ems-ink);
+    background: var(--sb-hover-bg);
 }
+
+    .sidebar-dropdown-btn[aria-expanded="true"] i {
+        color: var(--ems-accent);
+    }
 
 .sidebar-dropdown-btn .bi-chevron-down {
     font-size: 11px !important;
     width: auto !important;
     margin: 0 !important;
+    color: var(--sb-icon);
     transition: transform .2s;
 }
 
@@ -204,33 +252,51 @@ a {
 .sidebar-submenu {
     margin: 2px 0 6px 22px;
     padding: 2px 0 2px 10px;
-    border-left: 1px solid rgba(255, 255, 255, .14);
+    border-left: 1px solid var(--sb-border);
 }
 
     .sidebar-submenu .dropdown-item {
-        color: rgba(255, 255, 255, .72);
+        color: var(--sb-text-soft);
         padding: 7px 12px;
         font-size: 13.5px;
         border-radius: 6px;
         display: flex;
         align-items: center;
+        background: transparent;
+        transition: background-color .15s ease, color .15s ease;
     }
 
         .sidebar-submenu .dropdown-item i {
             font-size: 14px;
-            opacity: .8;
-        }
-
-        .sidebar-submenu .dropdown-item:hover,
-        .sidebar-submenu .dropdown-item:focus {
-            background: var(--ems-nav-hover);
-            color: #fff;
+            color: var(--sb-icon);
         }
 
         .sidebar-submenu .dropdown-item.active {
-            background: rgba(255, 255, 255, .12);
-            color: #fff;
+            background: var(--sb-active-bg);
+            color: var(--sb-active-text);
+            font-weight: 600;
         }
+
+            .sidebar-submenu .dropdown-item.active i {
+                color: var(--ems-accent);
+            }
+
+            /* Mouse-over: solid blue + white text (also for the active item) */
+            .sidebar-submenu .dropdown-item:hover,
+            .sidebar-submenu .dropdown-item:focus,
+            .sidebar-submenu .dropdown-item:active,
+            .sidebar-submenu .dropdown-item.active:hover {
+                background: var(--sb-hover-solid);
+                color: var(--sb-hover-solid-text);
+                box-shadow: 0 2px 8px rgba(13, 110, 253, .28);
+            }
+
+                .sidebar-submenu .dropdown-item:hover i,
+                .sidebar-submenu .dropdown-item:focus i,
+                .sidebar-submenu .dropdown-item:active i,
+                .sidebar-submenu .dropdown-item.active:hover i {
+                    color: var(--sb-hover-solid-text);
+                }
 
 /* ==========================================================================
    TOP BAR
@@ -381,7 +447,9 @@ a {
 }
 
 .sidebar-toggle {
-    background: var(--ems-nav);
+    background: #ffffff;
+    border: 1px solid var(--ems-line);
+    box-shadow: var(--ems-shadow);
     border-radius: 8px;
     padding: 6px 10px;
     top: 12px;
@@ -853,20 +921,20 @@ a {
     overflow-y: auto;
     overflow-x: hidden;
     z-index: 1050;
-    color: #fff;
+    color: var(--ems-ink);
     transition: left .25s ease;
 }
 
 .sidebar-brand {
     display: flex;
     align-items: center;
-    color: #fff;
+    color: var(--ems-ink);
     text-decoration: none;
     flex-shrink: 0;
 }
 
     .sidebar-brand:hover {
-        color: #fff;
+        color: var(--ems-ink);
     }
 
 .sidebar-menu {
@@ -890,7 +958,8 @@ a {
 }
 
     .sidebar-dropdown-btn:hover {
-        background: var(--ems-nav-hover);
+        background: var(--sb-hover-solid, #0d6efd);
+        color: var(--sb-hover-solid-text, #fff);
     }
 
 .sidebar-submenu .dropdown-item {
@@ -926,17 +995,35 @@ a {
     position: fixed;
     left: 14px;
     z-index: 1100;
-    border: 0;
-    color: #fff;
+    color: var(--ems-ink);
 }
 
+/* ---------- Sidebar scrollbar (the part you drag) ---------- */
+/* Chrome / Edge / Safari */
 .sidebar::-webkit-scrollbar {
-    width: 5px;
+    width: 6px;
+}
+
+.sidebar::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .sidebar::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, .3);
+    background: #b9cde4;
     border-radius: 10px;
+}
+
+    .sidebar::-webkit-scrollbar-thumb:hover,
+    .sidebar::-webkit-scrollbar-thumb:active {
+        background: #1d6fb8;
+    }
+
+/* Firefox */
+@supports (-moz-appearance: none) {
+    .sidebar {
+        scrollbar-width: thin;
+        scrollbar-color: #b9cde4 transparent;
+    }
 }
 
 @media (max-width: 991.98px) {
@@ -946,7 +1033,7 @@ a {
 
         .sidebar.show {
             left: 0;
-            box-shadow: 0 0 40px rgba(0, 0, 0, .35);
+            box-shadow: 0 0 40px rgba(17, 40, 61, .18);
         }
 
     .sidebar-toggle {

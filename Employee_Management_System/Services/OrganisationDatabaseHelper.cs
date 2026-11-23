@@ -1,5 +1,4 @@
-﻿
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 
 namespace Employee_Management_System.Services
@@ -9,8 +8,25 @@ namespace Employee_Management_System.Services
     /// </summary>
     public static class OrganisationDatabaseHelper
     {
-        // Master database name from appsettings.json
+        // The ONE and only application database.
+        // Every organisation uses this database. No new database is
+        // ever created when an organisation is added.
         public const string MasterDatabaseName = "PayData_Stm";
+
+        // Same value, with a clearer name for use in controllers.
+        public const string ApplicationDatabaseName = MasterDatabaseName;
+
+        // ==========================================
+        // RESOLVE DATABASE NAME
+        // Whatever is stored in OrganisationMaster.DatabaseName
+        // (old rows may still contain PayData_ORGxxxxxx), the
+        // application always works on PayData_Stm.
+        // ==========================================
+
+        public static string ResolveDatabaseName(string? storedDatabaseName)
+        {
+            return ApplicationDatabaseName;
+        }
 
         private static readonly Regex CodePattern =
             new(
@@ -59,8 +75,10 @@ namespace Employee_Management_System.Services
         }
 
         // ==========================================
-        // GENERATE ORGANISATION DATABASE NAME
-        // Example: PayData_ORG123456
+        // DATABASE NAME FOR AN ORGANISATION
+        // Previously: PayData_<OrganisationCode> (new database).
+        // Now: always PayData_Stm. The organisation code is only
+        // validated, it is no longer part of the database name.
         // ==========================================
 
         public static string GenerateDatabaseName(
@@ -75,16 +93,7 @@ namespace Employee_Management_System.Services
                     nameof(organisationCode));
             }
 
-            string databaseName = $"PayData_{code}";
-
-            if (!IsValidDatabaseName(databaseName))
-            {
-                throw new ArgumentException(
-                    "Generated database name is invalid.",
-                    nameof(organisationCode));
-            }
-
-            return databaseName;
+            return ApplicationDatabaseName;
         }
 
         // ==========================================

@@ -26,7 +26,10 @@ namespace Employee_Management_System.Controllers
         private static readonly Regex PhoneRegex =
             new(@"^[0-9+\-\s()]{3,20}$", RegexOptions.Compiled);
 
-        // Status of background organisation (database) creation jobs
+        // NOTE: organisations no longer create a database, so there are
+        // no background jobs any more. This class and the Jobs dictionary
+        // are kept (always empty) only so Views/Admin/Index.cshtml
+        // keeps compiling without changes.
         public sealed class ProvisionJob
         {
             public string Code { get; set; } = "";
@@ -259,11 +262,13 @@ namespace Employee_Management_System.Controllers
                     .AsNoTracking()
                     .AnyAsync(x => x.Code == code));
 
+                // Every organisation uses the existing PayData_Stm
+                // database. No new database is created.
                 string targetDb =
-                    OrganisationDatabaseHelper.GenerateDatabaseName(code);
+                    OrganisationDatabaseHelper.ApplicationDatabaseName;
 
-                // STEP 1: save the organisation in
-                // OrganisationDB.dbo.OrganisationMaster immediately.
+                // Save the organisation in
+                // OrganisationDB.dbo.OrganisationMaster.
                 _organisations.OrganisationMasters.Add(
                     new OrganisationMaster
                     {
@@ -284,15 +289,12 @@ namespace Employee_Management_System.Controllers
                 await _organisations.SaveChangesAsync();
 
                 _logger.LogInformation(
-                    "OrganisationMaster row saved for {Code}. Starting database provisioning.",
-                    code);
-
-                // STEP 2: create the organisation database in the background
-                StartProvisioning(code, model, logo);
+                    "OrganisationMaster row saved for {Code}. Database: {Database}.",
+                    code, targetDb);
 
                 TempData["AdminSuccess"] =
                     $"Organisation saved (Code: {code}). " +
-                    "Its database is being prepared in the background - see the status panel below.";
+                    $"It uses the existing database {targetDb}.";
 
                 return RedirectToAction(nameof(Index));
             }
@@ -572,69 +574,6 @@ namespace Employee_Management_System.Controllers
                 extension == ".png" ? "image/png" : "image/jpeg";
 
             return ($"data:{contentType};base64,{Convert.ToBase64String(bytes)}", null);
-        }
-
-        // Database creation (structure + master data copy) can take
-        // several minutes, so it runs in the background.
-        private void StartProvisioning(
-            string code,
-            OrganisationFormViewModel m,
-            string? logo)
-        {
-            var job = new ProvisionJob { Code = code, Name = m.Name ?? "" };
-            Jobs[code] = job;
-
-            string name = m.Name ?? "";
-            string address = m.Address ?? "";
-            string person = m.ContactPerson ?? "";
-            string number = m.ContactNo ?? "";
-            string prefix = m.AppLoginPrefix ?? "";
-            string email = m.EmailId ?? "";
-
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    using var scope = _scopeFactory.CreateScope();
-
-                    var svc = scope.ServiceProvider
-                        .GetRequiredService<OrganisationProvisioningService>();
-
-                    var result = await svc.CreateOrganisationAsync(
-                        code: code,
-                        name: name,
-                        address: address,
-                        contactPerson: person,
-                        contactNo: number,
-                        ct: CancellationToken.None,
-                        appLoginPrefix: prefix,
-                        emailId: email,
-                        image: logo,
-                        skipRegistration: true,
-                        progress: step =>
-                            job.Message = "Currently: " + step + "...");
-
-                    job.State = result.Success ? "Success" : "Failed";
-                    job.Message = result.Message;
-
-                    if (!result.Success)
-                        _logger.LogError(
-                            "Organisation provisioning failed for {Code}: {Message}",
-                            code, result.Message);
-                }
-                catch (Exception ex)
-                {
-                    job.State = "Failed";
-                    job.Message = ex.GetBaseException().Message;
-
-                    _logger.LogError(ex,
-                        "Organisation provisioning crashed for {Code}.", code);
-                }
-                finally
-                {
-                    job.FinishedAt = DateTime.Now;
-                }
-            });
         }
 
         // Names of databases that exist on the SQL Server
