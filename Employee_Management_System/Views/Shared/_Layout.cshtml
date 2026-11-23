@@ -71,6 +71,18 @@
 
         if (!string.IsNullOrWhiteSpace(currentOrganisationCode))
         {
+            // Latest organisation name (changes made by Admin apply immediately)
+            var liveOrganisationName = await OrgDb.OrganisationMasters
+            .AsNoTracking()
+            .Where(x => x.Code == currentOrganisationCode)
+            .Select(x => x.OrganisationName)
+            .FirstOrDefaultAsync();
+
+            if (!string.IsNullOrWhiteSpace(liveOrganisationName))
+            {
+                currentOrganisationName = liveOrganisationName;
+            }
+
             var storedOrganisationImage = await OrgDb.OrganisationMasters
             .AsNoTracking()
             .Where(x => x.Code == currentOrganisationCode)

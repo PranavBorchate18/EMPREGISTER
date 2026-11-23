@@ -1,0 +1,19 @@
+﻿@model Employee_Management_System.Models.OrganisationFormViewModel
+
+@{
+    ViewData["Title"] = "Add Organisation";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="page-head">
+    <div>
+        <div class="crumbs">
+            <a asp-controller="Admin" asp-action="Index">Organisations</a>
+            <i class="bi bi-chevron-right mx-1"></i> Add Organisation
+        </div>
+        <h1 class="page-title">Add Organisation</h1>
+        <p class="page-sub">Enter the complete organisation information and save.</p>
+    </div>
+</div>
+
+<partial name="_OrganisationForm" model="Model" />

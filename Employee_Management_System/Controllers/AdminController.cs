@@ -1,13 +1,13 @@
-﻿using Employee_Management_System.Data;
+﻿using System.Collections.Concurrent;
+using System.Data;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using Employee_Management_System.Data;
 using Employee_Management_System.Models;
 using Employee_Management_System.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using System.Data;
-using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 
 namespace Employee_Management_System.Controllers
 {
@@ -15,14 +15,18 @@ namespace Employee_Management_System.Controllers
     {
         private readonly IConfiguration _configuration;
         private readonly OrganisationDbContext _organisations;
-        private readonly OrganisationProvisioningService _provisioning;
         private readonly ILogger<AdminController> _logger;
+        private readonly IServiceScopeFactory _scopeFactory;
 
         private const int MaxLogoSize = 5 * 1024 * 1024;
 
-        private readonly IServiceScopeFactory _scopeFactory;
+        private static readonly Regex PrefixRegex =
+            new(@"^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
 
-        // Status of background organisation creation jobs
+        private static readonly Regex PhoneRegex =
+            new(@"^[0-9+\-\s()]{3,20}$", RegexOptions.Compiled);
+
+        // Status of background organisation (database) creation jobs
         public sealed class ProvisionJob
         {
             public string Code { get; set; } = "";
@@ -38,15 +42,13 @@ namespace Employee_Management_System.Controllers
         public AdminController(
             IConfiguration configuration,
             OrganisationDbContext organisations,
-            OrganisationProvisioningService provisioning,
             ILogger<AdminController> logger,
             IServiceScopeFactory scopeFactory)
         {
-            _scopeFactory = scopeFactory;
             _configuration = configuration;
             _organisations = organisations;
-            _provisioning = provisioning;
             _logger = logger;
+            _scopeFactory = scopeFactory;
         }
 
         // ==========================================
@@ -64,13 +66,13 @@ namespace Employee_Management_System.Controllers
 
         // ==========================================
         // ADMIN LOGIN - POST
+        // Name + Password are verified against
+        // OrganisationDB.dbo.UserMast
         // ==========================================
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Login(
-            string? name,
-            string? password)
+        public async Task<IActionResult> Login(string? name, string? password)
         {
             name = (name ?? "").Trim();
             password ??= "";
@@ -94,8 +96,6 @@ namespace Employee_Management_System.Controllers
                 await using var connection = new SqlConnection(cs);
                 await connection.OpenAsync(HttpContext.RequestAborted);
 
-                await using var command = connection.CreateCommand();
-
                 // If UserMast has an IsAdmin column, only admins may log in.
                 // If the column does not exist, Name + Password are verified.
                 bool hasIsAdmin;
@@ -109,6 +109,8 @@ namespace Employee_Management_System.Controllers
                         await check.ExecuteScalarAsync(
                             HttpContext.RequestAborted)) == 1;
                 }
+
+                await using var command = connection.CreateCommand();
 
                 command.CommandText = @"
                     SELECT TOP (1) [Name]
@@ -137,16 +139,9 @@ namespace Employee_Management_System.Controllers
                 }
 
                 HttpContext.Session.Clear();
-
-                HttpContext.Session.SetString(
-                    "AdminAuthenticated", "true");
-
-                HttpContext.Session.SetString(
-                    "AdminDisplayName", name);
-
-                HttpContext.Session.SetString(
-                    "AdminLoginName", name);
-
+                HttpContext.Session.SetString("AdminAuthenticated", "true");
+                HttpContext.Session.SetString("AdminDisplayName", name);
+                HttpContext.Session.SetString("AdminLoginName", name);
                 await HttpContext.Session.CommitAsync();
 
                 _logger.LogInformation(
@@ -166,15 +161,13 @@ namespace Employee_Management_System.Controllers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Admin login failed.");
-
                 ViewBag.Error = "Unable to complete Admin Login.";
-
                 return View();
             }
         }
 
         // ==========================================
-        // ADMIN DASHBOARD
+        // ORGANISATION LIST (ADMIN HOME)
         // ==========================================
 
         [HttpGet]
@@ -182,9 +175,6 @@ namespace Employee_Management_System.Controllers
         {
             if (!IsAdmin())
                 return RedirectToAction(nameof(Login));
-
-            ViewBag.AdminName =
-                HttpContext.Session.GetString("AdminDisplayName");
 
             ViewBag.Jobs = Jobs.Values
                 .OrderByDescending(j => j.StartedAt)
@@ -197,20 +187,445 @@ namespace Employee_Management_System.Controllers
                 await _organisations.OrganisationMasters
                     .AsNoTracking()
                     .Where(x =>
-                        x.Code != null &&
-                        x.DatabaseName != null &&
                         x.Code != "" &&
+                        x.DatabaseName != null &&
                         x.DatabaseName != "")
-                    .OrderBy(x => x.Code)
+                    .OrderBy(x => x.OrganisationName)
                     .ToListAsync(HttpContext.RequestAborted);
 
             return View();
         }
 
         // ==========================================
-        // LIST OF DATABASES THAT EXIST ON THE SERVER
+        // ADD ORGANISATION - GET
         // ==========================================
 
+        [HttpGet]
+        public IActionResult Add()
+        {
+            if (!IsAdmin())
+                return RedirectToAction(nameof(Login));
+
+            return View(new OrganisationFormViewModel { IsEdit = false });
+        }
+
+        // ==========================================
+        // ADD ORGANISATION - POST
+        // ==========================================
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> Add(
+            OrganisationFormViewModel model,
+            IFormFile? bankLogo)
+        {
+            if (!IsAdmin())
+                return RedirectToAction(nameof(Login));
+
+            model.IsEdit = false;
+
+            string? error = NormalizeAndValidate(model);
+
+            if (error == null &&
+                await PrefixExistsAsync(model.AppLoginPrefix!, null))
+            {
+                error =
+                    $"App Login Prefix '{model.AppLoginPrefix}' already exists. Please use a different prefix.";
+            }
+
+            string? logo = null;
+
+            if (error == null)
+                (logo, error) = await ReadLogoAsync(bankLogo);
+
+            if (error != null)
+            {
+                ViewBag.Error = error;
+                return View(model);
+            }
+
+            try
+            {
+                // Generate unique organisation code
+                string code;
+
+                do
+                {
+                    code = "ORG" +
+                        RandomNumberGenerator.GetInt32(100000, 1000000);
+                }
+                while (await _organisations.OrganisationMasters
+                    .AsNoTracking()
+                    .AnyAsync(x => x.Code == code));
+
+                string targetDb =
+                    OrganisationDatabaseHelper.GenerateDatabaseName(code);
+
+                // STEP 1: save the organisation in
+                // OrganisationDB.dbo.OrganisationMaster immediately.
+                _organisations.OrganisationMasters.Add(
+                    new OrganisationMaster
+                    {
+                        Code = code,
+                        OrganisationName = model.Name,
+                        DatabaseName = targetDb,
+                        AppLoginPrefix = model.AppLoginPrefix,
+                        Address = model.Address,
+                        ContactPerson = model.ContactPerson,
+                        ContactNo = model.ContactNo,
+                        EmailId = string.IsNullOrWhiteSpace(model.EmailId)
+                            ? null
+                            : model.EmailId,
+                        Image = logo
+                    });
+
+                await _organisations.SaveChangesAsync();
+
+                _logger.LogInformation(
+                    "OrganisationMaster row saved for {Code}. Starting database provisioning.",
+                    code);
+
+                // STEP 2: create the organisation database in the background
+                StartProvisioning(code, model, logo);
+
+                TempData["AdminSuccess"] =
+                    $"Organisation saved (Code: {code}). " +
+                    "Its database is being prepared in the background - see the status panel below.";
+
+                return RedirectToAction(nameof(Index));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Organisation registration failed.");
+
+                ViewBag.Error =
+                    "Organisation registration failed: " +
+                    ex.GetBaseException().Message;
+
+                return View(model);
+            }
+        }
+
+        // ==========================================
+        // EDIT ORGANISATION - GET
+        // ==========================================
+
+        [HttpGet]
+        public async Task<IActionResult> Edit(string? code)
+        {
+            if (!IsAdmin())
+                return RedirectToAction(nameof(Login));
+
+            code = (code ?? "").Trim();
+
+            var entity = await _organisations.OrganisationMasters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Code == code);
+
+            if (entity == null)
+            {
+                TempData["AdminError"] = "Organisation not found.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            return View(ToModel(entity));
+        }
+
+        // ==========================================
+        // EDIT ORGANISATION - POST
+        // ==========================================
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> Edit(
+            OrganisationFormViewModel model,
+            IFormFile? bankLogo)
+        {
+            if (!IsAdmin())
+                return RedirectToAction(nameof(Login));
+
+            string code = (model.Code ?? "").Trim();
+
+            var entity = await _organisations.OrganisationMasters
+                .FirstOrDefaultAsync(x => x.Code == code);
+
+            if (entity == null)
+            {
+                TempData["AdminError"] = "Organisation not found.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            model.Code = entity.Code;
+            model.DatabaseName = entity.DatabaseName;
+            model.ExistingLogo = entity.Image;
+            model.IsEdit = true;
+
+            string? error = NormalizeAndValidate(model);
+
+            if (error == null &&
+                await PrefixExistsAsync(model.AppLoginPrefix!, entity.Code))
+            {
+                error =
+                    $"App Login Prefix '{model.AppLoginPrefix}' is already used by another organisation.";
+            }
+
+            string? newLogo = null;
+
+            if (error == null)
+                (newLogo, error) = await ReadLogoAsync(bankLogo);
+
+            if (error != null)
+            {
+                ViewBag.Error = error;
+                return View(model);
+            }
+
+            try
+            {
+                entity.OrganisationName = model.Name;
+                entity.AppLoginPrefix = model.AppLoginPrefix;
+                entity.Address = model.Address;
+                entity.ContactPerson = model.ContactPerson;
+                entity.ContactNo = model.ContactNo;
+                entity.EmailId = string.IsNullOrWhiteSpace(model.EmailId)
+                    ? null
+                    : model.EmailId;
+
+                if (newLogo != null)
+                    entity.Image = newLogo;
+                else if (model.RemoveLogo)
+                    entity.Image = null;
+
+                await _organisations.SaveChangesAsync();
+
+                _logger.LogInformation(
+                    "Organisation {Code} updated by admin.", entity.Code);
+
+                TempData["AdminSuccess"] =
+                    $"Organisation {entity.Code} updated successfully. " +
+                    "The changes are effective immediately.";
+
+                return RedirectToAction(nameof(Index));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Organisation update failed.");
+
+                ViewBag.Error =
+                    "Update failed: " + ex.GetBaseException().Message;
+
+                return View(model);
+            }
+        }
+
+        // ==========================================
+        // ADMIN LOGOUT
+        // ==========================================
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Logout()
+        {
+            HttpContext.Session.Clear();
+            return RedirectToAction("Index", "Organisation");
+        }
+
+        // ==========================================
+        // HELPERS
+        // ==========================================
+
+        private bool IsAdmin()
+        {
+            return string.Equals(
+                HttpContext.Session.GetString("AdminAuthenticated"),
+                "true",
+                StringComparison.Ordinal);
+        }
+
+        private static OrganisationFormViewModel ToModel(OrganisationMaster e)
+        {
+            return new OrganisationFormViewModel
+            {
+                Code = e.Code,
+                DatabaseName = e.DatabaseName,
+                Name = e.OrganisationName,
+                AppLoginPrefix = e.AppLoginPrefix,
+                Address = e.Address,
+                ContactPerson = e.ContactPerson,
+                ContactNo = e.ContactNo,
+                EmailId = e.EmailId,
+                ExistingLogo = e.Image,
+                IsEdit = true
+            };
+        }
+
+        // Trims / normalises the values and returns an error message
+        // (or null when everything is valid).
+        private static string? NormalizeAndValidate(OrganisationFormViewModel m)
+        {
+            m.Name = (m.Name ?? "").Trim();
+            m.AppLoginPrefix = (m.AppLoginPrefix ?? "").Trim().ToUpperInvariant();
+            m.Address = (m.Address ?? "").Trim();
+            m.ContactPerson = (m.ContactPerson ?? "").Trim();
+            m.ContactNo = (m.ContactNo ?? "").Trim();
+            m.EmailId = (m.EmailId ?? "").Trim();
+
+            if (m.Name.Length == 0 ||
+                m.AppLoginPrefix.Length == 0 ||
+                m.Address.Length == 0 ||
+                m.ContactPerson.Length == 0 ||
+                m.ContactNo.Length == 0)
+            {
+                return "Please fill all required organisation details.";
+            }
+
+            if (m.Name.Length > 200 ||
+                m.AppLoginPrefix.Length > 50 ||
+                m.Address.Length > 500 ||
+                m.ContactPerson.Length > 200 ||
+                m.ContactNo.Length > 20 ||
+                m.EmailId.Length > 150)
+            {
+                return "One or more fields exceed the allowed length.";
+            }
+
+            if (!PrefixRegex.IsMatch(m.AppLoginPrefix))
+            {
+                return "App Login Prefix can contain only letters, numbers, underscore and hyphen.";
+            }
+
+            if (!PhoneRegex.IsMatch(m.ContactNo))
+            {
+                return "Please enter a valid Contact No.";
+            }
+
+            if (m.EmailId.Length > 0 &&
+                !new System.ComponentModel.DataAnnotations
+                    .EmailAddressAttribute().IsValid(m.EmailId))
+            {
+                return "Please enter a valid Email ID.";
+            }
+
+            return null;
+        }
+
+        private async Task<bool> PrefixExistsAsync(
+            string prefix, string? excludeCode)
+        {
+            return await _organisations.OrganisationMasters
+                .AsNoTracking()
+                .AnyAsync(x =>
+                    (excludeCode == null || x.Code != excludeCode) &&
+                    x.AppLoginPrefix != null &&
+                    x.AppLoginPrefix.Trim().ToUpper() == prefix);
+        }
+
+        // Validates the uploaded logo and returns it as a data URI.
+        private async Task<(string? Data, string? Error)> ReadLogoAsync(
+            IFormFile? file)
+        {
+            if (file == null || file.Length == 0)
+                return (null, null);
+
+            if (file.Length > MaxLogoSize)
+                return (null, "Bank Logo size must not exceed 5 MB.");
+
+            string extension =
+                Path.GetExtension(file.FileName).ToLowerInvariant();
+
+            if (extension != ".png" &&
+                extension != ".jpg" &&
+                extension != ".jpeg")
+            {
+                return (null, "Only PNG, JPG and JPEG Bank Logo files are allowed.");
+            }
+
+            using var memoryStream = new MemoryStream();
+            await file.CopyToAsync(memoryStream, HttpContext.RequestAborted);
+            byte[] bytes = memoryStream.ToArray();
+
+            bool validImage = extension == ".png"
+                ? bytes.Length >= 8 &&
+                  bytes[0] == 0x89 && bytes[1] == 0x50 &&
+                  bytes[2] == 0x4E && bytes[3] == 0x47
+                : bytes.Length >= 3 &&
+                  bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+
+            if (!validImage)
+                return (null, "The selected file is not a valid image.");
+
+            string contentType =
+                extension == ".png" ? "image/png" : "image/jpeg";
+
+            return ($"data:{contentType};base64,{Convert.ToBase64String(bytes)}", null);
+        }
+
+        // Database creation (structure + master data copy) can take
+        // several minutes, so it runs in the background.
+        private void StartProvisioning(
+            string code,
+            OrganisationFormViewModel m,
+            string? logo)
+        {
+            var job = new ProvisionJob { Code = code, Name = m.Name ?? "" };
+            Jobs[code] = job;
+
+            string name = m.Name ?? "";
+            string address = m.Address ?? "";
+            string person = m.ContactPerson ?? "";
+            string number = m.ContactNo ?? "";
+            string prefix = m.AppLoginPrefix ?? "";
+            string email = m.EmailId ?? "";
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+
+                    var svc = scope.ServiceProvider
+                        .GetRequiredService<OrganisationProvisioningService>();
+
+                    var result = await svc.CreateOrganisationAsync(
+                        code: code,
+                        name: name,
+                        address: address,
+                        contactPerson: person,
+                        contactNo: number,
+                        ct: CancellationToken.None,
+                        appLoginPrefix: prefix,
+                        emailId: email,
+                        image: logo,
+                        skipRegistration: true,
+                        progress: step =>
+                            job.Message = "Currently: " + step + "...");
+
+                    job.State = result.Success ? "Success" : "Failed";
+                    job.Message = result.Message;
+
+                    if (!result.Success)
+                        _logger.LogError(
+                            "Organisation provisioning failed for {Code}: {Message}",
+                            code, result.Message);
+                }
+                catch (Exception ex)
+                {
+                    job.State = "Failed";
+                    job.Message = ex.GetBaseException().Message;
+
+                    _logger.LogError(ex,
+                        "Organisation provisioning crashed for {Code}.", code);
+                }
+                finally
+                {
+                    job.FinishedAt = DateTime.Now;
+                }
+            });
+        }
+
+        // Names of databases that exist on the SQL Server
         private async Task<HashSet<string>?> GetExistingDatabasesAsync()
         {
             try
@@ -243,327 +658,6 @@ namespace Employee_Management_System.Controllers
                 _logger.LogWarning(ex, "Unable to read database list.");
                 return null;
             }
-        }
-
-        // ==========================================
-        // ADD ORGANISATION
-        // ==========================================
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        [RequestSizeLimit(6 * 1024 * 1024)]
-        public async Task<IActionResult> AddOrganisation(
-            string? name,
-            string? appLoginPrefix,
-            string? address,
-            string? contactPerson,
-            string? contactNo,
-            string? emailId,
-            IFormFile? bankLogo)
-        {
-            if (!IsAdmin())
-                return RedirectToAction(nameof(Login));
-
-            name = (name ?? "").Trim();
-            appLoginPrefix = (appLoginPrefix ?? "").Trim();
-            address = (address ?? "").Trim();
-            contactPerson = (contactPerson ?? "").Trim();
-            contactNo = (contactNo ?? "").Trim();
-            emailId = (emailId ?? "").Trim();
-
-            // Required validation
-            if (string.IsNullOrWhiteSpace(name) ||
-                string.IsNullOrWhiteSpace(appLoginPrefix) ||
-                string.IsNullOrWhiteSpace(address) ||
-                string.IsNullOrWhiteSpace(contactPerson) ||
-                string.IsNullOrWhiteSpace(contactNo))
-            {
-                TempData["AdminError"] =
-                    "Please fill all required organisation details.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Length validation
-            if (name.Length > 200 ||
-                appLoginPrefix.Length > 50 ||
-                address.Length > 500 ||
-                contactPerson.Length > 200 ||
-                contactNo.Length > 20 ||
-                emailId.Length > 150)
-            {
-                TempData["AdminError"] =
-                    "One or more fields exceed the allowed length.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Prefix validation
-            if (!Regex.IsMatch(
-                appLoginPrefix, @"^[A-Za-z0-9_-]+$"))
-            {
-                TempData["AdminError"] =
-                    "App Login Prefix can contain only letters, numbers, underscore and hyphen.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Email validation
-            if (!string.IsNullOrWhiteSpace(emailId) &&
-                !new System.ComponentModel.DataAnnotations
-                    .EmailAddressAttribute().IsValid(emailId))
-            {
-                TempData["AdminError"] =
-                    "Please enter a valid Email ID.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Store prefix in capital letters (example: GHTJ)
-            appLoginPrefix = appLoginPrefix.ToUpperInvariant();
-
-            // Duplicate prefix validation
-            bool prefixExists = await _organisations.OrganisationMasters
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    x.AppLoginPrefix != null &&
-                    x.AppLoginPrefix.Trim().ToUpper() == appLoginPrefix);
-
-            if (prefixExists)
-            {
-                TempData["AdminError"] =
-                    $"App Login Prefix '{appLoginPrefix}' already exists. Please use a different prefix.";
-
-                return RedirectToAction(nameof(Index));
-            }
-
-            // Bank Logo validation
-            string? bankLogoBase64 = null;
-
-            if (bankLogo != null && bankLogo.Length > 0)
-            {
-                if (bankLogo.Length > MaxLogoSize)
-                {
-                    TempData["AdminError"] =
-                        "Bank Logo size must not exceed 5 MB.";
-
-                    return RedirectToAction(nameof(Index));
-                }
-
-                string extension =
-                    Path.GetExtension(bankLogo.FileName).ToLowerInvariant();
-
-                var allowedExtensions = new[] { ".png", ".jpg", ".jpeg" };
-
-                if (!allowedExtensions.Contains(extension))
-                {
-                    TempData["AdminError"] =
-                        "Only PNG, JPG and JPEG Bank Logo files are allowed.";
-
-                    return RedirectToAction(nameof(Index));
-                }
-
-                string contentType = extension switch
-                {
-                    ".png" => "image/png",
-                    ".jpg" => "image/jpeg",
-                    ".jpeg" => "image/jpeg",
-                    _ => ""
-                };
-
-                using var memoryStream = new MemoryStream();
-
-                await bankLogo.CopyToAsync(
-                    memoryStream,
-                    HttpContext.RequestAborted);
-
-                byte[] imageBytes = memoryStream.ToArray();
-
-                // Verify actual image signature
-                bool validImage = extension switch
-                {
-                    ".png" => imageBytes.Length >= 8 &&
-                        imageBytes[0] == 0x89 &&
-                        imageBytes[1] == 0x50 &&
-                        imageBytes[2] == 0x4E &&
-                        imageBytes[3] == 0x47,
-
-                    ".jpg" or ".jpeg" => imageBytes.Length >= 3 &&
-                        imageBytes[0] == 0xFF &&
-                        imageBytes[1] == 0xD8 &&
-                        imageBytes[2] == 0xFF,
-
-                    _ => false
-                };
-
-                if (!validImage)
-                {
-                    TempData["AdminError"] =
-                        "The selected file is not a valid image.";
-
-                    return RedirectToAction(nameof(Index));
-                }
-
-                bankLogoBase64 =
-                    $"data:{contentType};base64,{Convert.ToBase64String(imageBytes)}";
-            }
-
-            try
-            {
-                // Generate unique organisation code
-                string code;
-
-                do
-                {
-                    code = "ORG" +
-                        RandomNumberGenerator.GetInt32(
-                            100000, 1000000).ToString();
-
-                }
-                while (await _organisations.OrganisationMasters
-                    .AsNoTracking()
-                    .AnyAsync(x => x.Code == code));
-
-                // STEP 1: save the organisation in OrganisationDB.dbo.OrganisationMaster
-                // immediately, so the record is never lost.
-                string targetDb =
-                    OrganisationDatabaseHelper.GenerateDatabaseName(code);
-
-                _organisations.OrganisationMasters.Add(
-                    new OrganisationMaster
-                    {
-                        Code = code,
-                        OrganisationName = name,
-                        DatabaseName = targetDb,
-                        AppLoginPrefix = appLoginPrefix,
-                        Address = address,
-                        ContactPerson = contactPerson,
-                        ContactNo = contactNo,
-                        EmailId = string.IsNullOrWhiteSpace(emailId)
-                            ? null
-                            : emailId,
-                        Image = bankLogoBase64
-                    });
-
-                await _organisations.SaveChangesAsync();
-
-                _logger.LogInformation(
-                    "OrganisationMaster row saved for {Code}. Starting database provisioning.",
-                    code);
-
-                // Database creation (structure + master data copy) can take
-                // several minutes, so it runs in the background and the
-                // page returns immediately. The OrganisationMaster row is
-                // saved as soon as the database is ready.
-
-                var job = new ProvisionJob { Code = code, Name = name };
-                Jobs[code] = job;
-
-                string capCode = code;
-                string capName = name;
-                string capAddress = address;
-                string capPerson = contactPerson;
-                string capNo = contactNo;
-                string capPrefix = appLoginPrefix;
-                string capEmail = emailId;
-                string? capLogo = bankLogoBase64;
-
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        using var scope = _scopeFactory.CreateScope();
-
-                        var svc = scope.ServiceProvider
-                            .GetRequiredService<OrganisationProvisioningService>();
-
-                        var result = await svc.CreateOrganisationAsync(
-                            code: capCode,
-                            name: capName,
-                            address: capAddress,
-                            contactPerson: capPerson,
-                            contactNo: capNo,
-                            ct: CancellationToken.None,
-                            appLoginPrefix: capPrefix,
-                            emailId: capEmail,
-                            image: capLogo,
-                            skipRegistration: true,
-                            progress: step =>
-                                job.Message = "Currently: " + step + "...");
-
-                        job.State = result.Success ? "Success" : "Failed";
-                        job.Message = result.Message;
-
-                        if (!result.Success)
-                            _logger.LogError(
-                                "Organisation provisioning failed for {Code}: {Message}",
-                                capCode, result.Message);
-                    }
-                    catch (Exception ex)
-                    {
-                        job.State = "Failed";
-                        job.Message = ex.GetBaseException().Message;
-
-                        _logger.LogError(ex,
-                            "Organisation provisioning crashed for {Code}.",
-                            capCode);
-                    }
-                    finally
-                    {
-                        job.FinishedAt = DateTime.Now;
-                    }
-                });
-
-                TempData["AdminSuccess"] =
-                    $"Organisation saved (Code: {code}). " +
-                    "Its database is being prepared in the background - see the status table below.";
-            }
-            catch (OperationCanceledException ex)
-            {
-                _logger.LogWarning(
-                    ex,
-                    "Organisation registration was cancelled.");
-
-                TempData["AdminError"] =
-                    "Organisation registration was cancelled. Please check the organisation list before retrying.";
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(
-                    ex,
-                    "Organisation registration failed.");
-
-                TempData["AdminError"] =
-                    "Organisation registration failed: " +
-                    ex.GetBaseException().Message;
-            }
-
-            return RedirectToAction(nameof(Index));
-        }
-
-        // ==========================================
-        // ADMIN LOGOUT
-        // ==========================================
-
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult Logout()
-        {
-            HttpContext.Session.Clear();
-
-            return RedirectToAction("Index", "Organisation");
-        }
-
-        // ==========================================
-        // CHECK ADMIN SESSION
-        // ==========================================
-
-        private bool IsAdmin()
-        {
-            return string.Equals(
-                HttpContext.Session.GetString("AdminAuthenticated"),
-                "true",
-                StringComparison.Ordinal);
         }
     }
 }

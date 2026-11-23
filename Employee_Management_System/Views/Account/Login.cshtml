@@ -32,9 +32,22 @@
     string? orgCode = Context.Session.GetString("OrganisationCode");
     string? orgImage = null;
     string? orgImageSrc = null;
+    string? liveOrgName = Context.Session.GetString("OrganisationName");
 
     if (!string.IsNullOrWhiteSpace(orgCode))
     {
+        // Latest organisation name from OrganisationMaster
+        var latestName = await OrgDb.OrganisationMasters
+            .AsNoTracking()
+            .Where(x => x.Code == orgCode)
+            .Select(x => x.OrganisationName)
+            .FirstOrDefaultAsync();
+
+        if (!string.IsNullOrWhiteSpace(latestName))
+        {
+            liveOrgName = latestName;
+        }
+
         orgImage = await OrgDb.OrganisationMasters
             .AsNoTracking()
             .Where(x => x.Code == orgCode)
@@ -349,11 +362,11 @@
                     <h2>Employee Management System</h2>
                 }
 
-                @if (!string.IsNullOrWhiteSpace(Context.Session.GetString("OrganisationName")))
+                @if (!string.IsNullOrWhiteSpace(liveOrgName))
                 {
                     <p class="mb-1 fw-semibold">
                         <i class="bi bi-building me-1"></i>
-                        @Context.Session.GetString("OrganisationName")
+                        @liveOrgName
                     </p>
                 }
 

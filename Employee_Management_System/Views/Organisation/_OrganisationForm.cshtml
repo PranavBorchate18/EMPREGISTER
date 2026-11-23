@@ -1,0 +1,359 @@
+﻿@model Employee_Management_System.Models.OrganisationFormViewModel
+@using Employee_Management_System.Models
+
+@{
+    string? currentLogo = OrganisationFormViewModel.ToImageSrc(Model.ExistingLogo);
+
+    string placeholder =
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='53%25' text-anchor='middle' fill='%2394a3b8' font-family='Arial' font-size='12'%3ENo logo%3C/text%3E%3C/svg%3E";
+}
+
+<style>
+    .form-label {
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: .02em;
+        color: #3b4a5c;
+        margin-bottom: 7px;
+        text-transform: uppercase;
+    }
+
+    .form-control {
+        min-height: 46px;
+        border-radius: 9px;
+        border-color: #d5dde8;
+    }
+
+    textarea.form-control { min-height: 96px; }
+
+    .form-control:focus {
+        border-color: var(--brand);
+        box-shadow: 0 0 0 3px rgba(29, 111, 184, .13);
+    }
+
+    .form-control[readonly] { background: #f3f5f9; color: #5b6b7e; }
+
+    .section-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        font-weight: 650;
+        margin: 0 0 18px;
+    }
+
+    .section-title .ico {
+        width: 32px; height: 32px; border-radius: 9px;
+        background: #e6f0fa; color: var(--brand);
+        display: grid; place-items: center; font-size: 16px;
+    }
+
+    .logo-preview {
+        width: 140px; height: 140px; object-fit: contain;
+        border: 1px dashed #c3cfdd; border-radius: 12px;
+        background: #f8fafc; padding: 8px;
+    }
+
+    .info-row {
+        display: flex; justify-content: space-between; gap: 12px;
+        padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13.5px;
+    }
+    .info-row:last-child { border-bottom: 0; }
+    .info-row span:first-child { color: var(--muted); }
+    .info-row span:last-child { font-weight: 600; text-align: right; word-break: break-all; }
+
+    .action-bar {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px 22px;
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 24px;
+    }
+
+    .btn-cancel {
+        border: 1px solid var(--line); background: #fff; color: var(--ink);
+        border-radius: 9px; padding: 9px 20px; font-weight: 600;
+    }
+    .btn-cancel:hover { background: #f5f7fa; }
+</style>
+
+@if (ViewBag.Error != null)
+{
+    <div class="alert alert-danger d-flex align-items-start" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2 mt-1"></i>
+        <div>@ViewBag.Error</div>
+    </div>
+}
+
+<form method="post"
+      asp-controller="Admin"
+      asp-action="@(Model.IsEdit ? "Edit" : "Add")"
+      enctype="multipart/form-data"
+      id="organisationForm"
+      novalidate>
+
+    @if (Model.IsEdit)
+    {
+        <input type="hidden" name="Code" value="@Model.Code" />
+    }
+
+    <div class="row g-4">
+
+        <!-- LEFT COLUMN -->
+        <div class="col-lg-8">
+
+            <div class="panel mb-4">
+                <div class="panel-body">
+                    <h2 class="section-title">
+                        <span class="ico"><i class="bi bi-building"></i></span>
+                        Organisation Details
+                    </h2>
+
+                    <div class="row g-3">
+                        <div class="col-md-8">
+                            <label class="form-label" for="Name">
+                                Name <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" id="Name" name="Name" class="form-control"
+                                   value="@Model.Name" maxlength="200"
+                                   placeholder="Enter organisation name" required />
+                            <div class="invalid-feedback">Please enter the organisation name.</div>
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label" for="AppLoginPrefix">
+                                App Login Prefix <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" id="AppLoginPrefix" name="AppLoginPrefix"
+                                   class="form-control text-uppercase"
+                                   value="@Model.AppLoginPrefix" maxlength="50"
+                                   placeholder="Example: GHTJ"
+                                   pattern="[A-Za-z0-9_\-]+" autocomplete="off" required />
+                            <div class="invalid-feedback">Letters, numbers, - and _ only.</div>
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-text mt-0">
+                                The prefix is the code users type on the Organisation Selection page.
+                                @if (Model.IsEdit)
+                                {
+                                    <span class="text-warning-emphasis fw-semibold">
+                                        Changing it changes the code users must enter.
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label" for="Address">
+                                Address <span class="text-danger">*</span>
+                            </label>
+                            <textarea id="Address" name="Address" class="form-control"
+                                      maxlength="500" rows="3"
+                                      placeholder="Enter complete address" required>@Model.Address</textarea>
+                            <div class="invalid-feedback">Please enter the address.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-body">
+                    <h2 class="section-title">
+                        <span class="ico"><i class="bi bi-person-lines-fill"></i></span>
+                        Contact Details
+                    </h2>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="ContactPerson">
+                                Contact Person <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" id="ContactPerson" name="ContactPerson"
+                                   class="form-control" value="@Model.ContactPerson"
+                                   maxlength="200" placeholder="Contact person name" required />
+                            <div class="invalid-feedback">Please enter the contact person.</div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="ContactNo">
+                                Contact No <span class="text-danger">*</span>
+                            </label>
+                            <input type="tel" id="ContactNo" name="ContactNo"
+                                   class="form-control" value="@Model.ContactNo"
+                                   maxlength="20" inputmode="tel" placeholder="Mobile number" required />
+                            <div class="invalid-feedback">Please enter a valid contact number.</div>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label" for="EmailId">Email ID</label>
+                            <input type="email" id="EmailId" name="EmailId" class="form-control"
+                                   value="@Model.EmailId" maxlength="150"
+                                   placeholder="name@example.com" />
+                            <div class="invalid-feedback">Please enter a valid email address.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- RIGHT COLUMN -->
+        <div class="col-lg-4">
+
+            <div class="panel mb-4">
+                <div class="panel-body">
+                    <h2 class="section-title">
+                        <span class="ico"><i class="bi bi-image"></i></span>
+                        Bank Logo
+                    </h2>
+
+                    <div class="text-center mb-3">
+                        <img id="logoPreview" class="logo-preview"
+                             src="@(currentLogo ?? placeholder)"
+                             data-placeholder="@placeholder"
+                             data-original="@(currentLogo ?? "")"
+                             alt="Bank logo preview" />
+                    </div>
+
+                    <input type="file" id="bankLogo" name="bankLogo" class="form-control"
+                           accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
+
+                    <div class="form-text">PNG, JPG or JPEG &middot; maximum 5 MB</div>
+
+                    @if (Model.IsEdit && currentLogo != null)
+                    {
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox"
+                                   id="RemoveLogo" name="RemoveLogo" value="true" />
+                            <label class="form-check-label small" for="RemoveLogo">
+                                Remove current logo
+                            </label>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-body">
+                    <h2 class="section-title">
+                        <span class="ico"><i class="bi bi-info-circle"></i></span>
+                        @(Model.IsEdit ? "Record Information" : "Good to know")
+                    </h2>
+
+                    @if (Model.IsEdit)
+                    {
+                        <div class="info-row">
+                            <span>Organisation Code</span>
+                            <span>@Model.Code</span>
+                        </div>
+                        <div class="info-row">
+                            <span>Database</span>
+                            <span>@Model.DatabaseName</span>
+                        </div>
+                        <div class="form-text mt-3">
+                            Code and database name cannot be changed. All other changes are
+                            saved to the organisation master and take effect immediately on the
+                            login page, reports and salary slips.
+                        </div>
+                    }
+                    else
+                    {
+                        <ul class="small text-muted ps-3 mb-0">
+                            <li class="mb-2">The Organisation Code and database name are generated automatically.</li>
+                            <li class="mb-2">The organisation is saved first; its database is then created in the background.</li>
+                            <li>Database creation can take a few minutes. Track it on the Organisations page.</li>
+                        </ul>
+                    }
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="action-bar">
+        <a asp-controller="Admin" asp-action="Index" class="btn btn-cancel">Cancel</a>
+
+        <button type="submit" id="btnSave" class="btn btn-brand px-4">
+            <i class="bi bi-check-circle me-2"></i>
+            @(Model.IsEdit ? "Update Organisation" : "Save Organisation")
+        </button>
+    </div>
+</form>
+
+<script>
+    (function () {
+        const form = document.getElementById('organisationForm');
+        const button = document.getElementById('btnSave');
+        const prefix = document.getElementById('AppLoginPrefix');
+        const fileInput = document.getElementById('bankLogo');
+        const preview = document.getElementById('logoPreview');
+        const removeBox = document.getElementById('RemoveLogo');
+
+        // Prefix: capital letters, allowed characters only
+        prefix.addEventListener('input', function () {
+            this.value = this.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        });
+
+        // Logo preview + validation
+        fileInput.addEventListener('change', function () {
+            const file = this.files && this.files[0];
+
+            if (!file) {
+                preview.src = preview.dataset.original || preview.dataset.placeholder;
+                return;
+            }
+
+            if (['image/png', 'image/jpeg'].indexOf(file.type) === -1) {
+                alert('Please select a PNG or JPG image.');
+                this.value = '';
+                return;
+            }
+
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Bank Logo size must not exceed 5 MB.');
+                this.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function (e) { preview.src = e.target.result; };
+            reader.readAsDataURL(file);
+
+            if (removeBox) removeBox.checked = false;
+        });
+
+        if (removeBox) {
+            removeBox.addEventListener('change', function () {
+                if (this.checked) {
+                    fileInput.value = '';
+                    preview.src = preview.dataset.placeholder;
+                } else {
+                    preview.src = preview.dataset.original || preview.dataset.placeholder;
+                }
+            });
+        }
+
+        // Validation + double submit protection
+        form.addEventListener('submit', function (event) {
+            if (!form.checkValidity()) {
+                event.preventDefault();
+                event.stopPropagation();
+                form.classList.add('was-validated');
+                return;
+            }
+
+            if (button.disabled) {
+                event.preventDefault();
+                return;
+            }
+
+            button.disabled = true;
+            button.innerHTML =
+                '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving...';
+        });
+    })();
+</script>
