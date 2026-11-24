@@ -24,7 +24,7 @@ namespace Employee_Management_System.Controllers
             new(@"^[A-Za-z0-9_-]+$", RegexOptions.Compiled);
 
         private static readonly Regex PhoneRegex =
-            new(@"^[0-9+\-\s()]{3,20}$", RegexOptions.Compiled);
+            new(@"^[0-9]{10}$", RegexOptions.Compiled);
 
         // NOTE: organisations no longer create a database, so there are
         // no background jobs any more. This class and the Jobs dictionary
@@ -230,12 +230,8 @@ namespace Employee_Management_System.Controllers
 
             string? error = NormalizeAndValidate(model);
 
-            if (error == null &&
-                await PrefixExistsAsync(model.AppLoginPrefix!, null))
-            {
-                error =
-                    $"App Login Prefix '{model.AppLoginPrefix}' already exists. Please use a different prefix.";
-            }
+            if (error == null)
+                error = await FindDuplicateOrganisationValueAsync(model, null);
 
             string? logo = null;
 
@@ -367,12 +363,8 @@ namespace Employee_Management_System.Controllers
 
             string? error = NormalizeAndValidate(model);
 
-            if (error == null &&
-                await PrefixExistsAsync(model.AppLoginPrefix!, entity.Code))
-            {
-                error =
-                    $"App Login Prefix '{model.AppLoginPrefix}' is already used by another organisation.";
-            }
+            if (error == null)
+                error = await FindDuplicateOrganisationValueAsync(model, entity.Code);
 
             string? newLogo = null;
 
@@ -499,7 +491,7 @@ namespace Employee_Management_System.Controllers
                 m.AppLoginPrefix.Length > 50 ||
                 m.Address.Length > 500 ||
                 m.ContactPerson.Length > 200 ||
-                m.ContactNo.Length > 20 ||
+                m.ContactNo.Length > 10 ||
                 m.EmailId.Length > 150)
             {
                 return "One or more fields exceed the allowed length.";
@@ -512,7 +504,7 @@ namespace Employee_Management_System.Controllers
 
             if (!PhoneRegex.IsMatch(m.ContactNo))
             {
-                return "Please enter a valid Contact No.";
+                return "Contact No must contain exactly 10 digits.";
             }
 
             if (m.EmailId.Length > 0 &&
@@ -525,15 +517,38 @@ namespace Employee_Management_System.Controllers
             return null;
         }
 
-        private async Task<bool> PrefixExistsAsync(
-            string prefix, string? excludeCode)
+        // Checks all user-entered unique organisation values on the server.
+        // The current organisation is excluded during Edit.
+        private async Task<string?> FindDuplicateOrganisationValueAsync(
+            OrganisationFormViewModel model, string? excludeCode)
         {
-            return await _organisations.OrganisationMasters
-                .AsNoTracking()
-                .AnyAsync(x =>
-                    (excludeCode == null || x.Code != excludeCode) &&
-                    x.AppLoginPrefix != null &&
-                    x.AppLoginPrefix.Trim().ToUpper() == prefix);
+            var query = _organisations.OrganisationMasters.AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(excludeCode))
+                query = query.Where(x => x.Code != excludeCode);
+
+            string name = (model.Name ?? string.Empty).Trim();
+            if (await query.AnyAsync(x => x.OrganisationName != null &&
+                x.OrganisationName.Trim().ToUpper() == name.ToUpper()))
+                return $"Organisation Name '{name}' already exists. Please enter a different name.";
+
+            string prefix = (model.AppLoginPrefix ?? string.Empty).Trim();
+            if (await query.AnyAsync(x => x.AppLoginPrefix != null &&
+                x.AppLoginPrefix.Trim().ToUpper() == prefix.ToUpper()))
+                return $"App Login Prefix '{prefix}' already exists. Please use a different prefix.";
+
+            string contactNo = (model.ContactNo ?? string.Empty).Trim();
+            if (await query.AnyAsync(x => x.ContactNo != null &&
+                x.ContactNo.Trim() == contactNo))
+                return $"Contact No '{contactNo}' is already registered with another organisation.";
+
+            string email = (model.EmailId ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(email) &&
+                await query.AnyAsync(x => x.EmailId != null &&
+                    x.EmailId.Trim().ToUpper() == email.ToUpper()))
+                return $"Email ID '{email}' is already registered with another organisation.";
+
+            return null;
         }
 
         // Validates the uploaded logo and returns it as a data URI.

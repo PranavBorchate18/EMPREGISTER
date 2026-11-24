@@ -423,8 +423,11 @@
                             </label>
                             <input type="tel" id="ContactNo" name="ContactNo"
                                    class="form-control" value="@Model.ContactNo"
-                                   maxlength="20" inputmode="tel" placeholder="Mobile number" required />
-                            <div class="invalid-feedback">Please enter a valid contact number.</div>
+                                   maxlength="10" minlength="10" inputmode="numeric"
+                                   pattern="[0-9]{10}" autocomplete="tel"
+                                   placeholder="Enter 10-digit mobile number" required />
+                            <div class="invalid-feedback">Contact No must contain exactly 10 digits.</div>
+                            <div class="form-text">Enter exactly 10 digits (numbers only).</div>
                         </div>
 
                         <div class="col-12">
@@ -599,6 +602,25 @@
     </div>
 </form>
 
+<!-- VALIDATION / DUPLICATE VALUE POPUP -->
+@if (ViewBag.Error != null)
+{
+    <div class="modal fade" id="organisationErrorModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius:16px;border:0">
+                <div class="modal-body text-center p-4">
+                    <div style="width:60px;height:60px;border-radius:50%;background:#fff4e5;color:#d97706;display:grid;place-items:center;font-size:28px;margin:0 auto 14px">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                    </div>
+                    <h5 class="fw-bold mb-2">Unable to Save Organisation</h5>
+                    <p class="text-muted mb-4">@ViewBag.Error</p>
+                    <button type="button" class="btn btn-brand px-4" data-bs-dismiss="modal">OK</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <!-- INACTIVE CONFIRMATION -->
 <div class="modal fade" id="inactiveConfirmModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -631,6 +653,7 @@
 
         const nameInput = document.getElementById('Name');
         const prefix = document.getElementById('AppLoginPrefix');
+        const contactNo = document.getElementById('ContactNo');
         const address = document.getElementById('Address');
         const addrCount = document.getElementById('addrCount');
 
@@ -688,6 +711,13 @@
         prefix.addEventListener('input', function () {
             this.value = this.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
             updatePreview();
+        });
+
+        // Contact number: digits only, maximum and exactly 10 digits.
+        contactNo.addEventListener('input', function () {
+            this.value = this.value.replace(/\D/g, '').slice(0, 10);
+            this.setCustomValidity(this.value.length === 10
+                ? '' : 'Contact No must contain exactly 10 digits.');
         });
 
         // ---------- Logo upload ----------
@@ -818,5 +848,11 @@
 
         refreshStatus();
         updatePreview();
+
+        // Show server-side duplicate / validation errors in a popup.
+        const errorModal = document.getElementById('organisationErrorModal');
+        if (errorModal && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(errorModal).show();
+        }
     })();
 </script>

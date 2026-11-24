@@ -27,9 +27,40 @@ namespace Employee_Management_System.Controllers
                 SelectedYear = DateTime.Now.Year,
                 SelectedMonth = DateTime.Now.Month,
                 SelectedType = 1,
+                ShowSalaryCategory = await LoadShowSalaryCategory(),
                 ProfessionalTax = professionalTax,
                 Branches = await LoadBranches(DateTime.Now.Year, DateTime.Now.Month)
             });
+        }
+
+        // Salary category setting from PayData_Stm.dbo.daptsys.
+        // 0 = show all pay types; 1 = show Monthly Salary only.
+        private async Task<int> LoadShowSalaryCategory()
+        {
+            var connection = _context.Database.GetDbConnection();
+            bool close = connection.State != ConnectionState.Open;
+            try
+            {
+                if (close) await connection.OpenAsync();
+                using var command = connection.CreateCommand();
+                command.CommandText = @"SELECT TOP 1 ISNULL(TRY_CONVERT(INT, [Show_Salary_Category]), 0)
+FROM dbo.daptsys;";
+                var result = await command.ExecuteScalarAsync();
+                int value = result == null || result == DBNull.Value ? 0 : Convert.ToInt32(result);
+                return value == 1 ? 1 : 0;
+            }
+            finally
+            {
+                if (close && connection.State == ConnectionState.Open)
+                    await connection.CloseAsync();
+            }
+        }
+
+        private async Task<bool> IsPayTypeAllowed(int payType)
+        {
+            if (!IsValidPayType(payType)) return false;
+            int showSalaryCategory = await LoadShowSalaryCategory();
+            return showSalaryCategory == 0 || payType == 1;
         }
 
         // ==========================================
@@ -179,7 +210,7 @@ ORDER BY TRY_CONVERT(INT,b.code);";
             if (!IsLoggedIn())
                 return Json(new { success = false, sessionExpired = true, message = "Login session expired." });
 
-            if (year < 1900 || year > 9999 || month < 1 || month > 12 || branchCode <= 0 || !IsValidPayType(payType))
+            if (year < 1900 || year > 9999 || month < 1 || month > 12 || branchCode <= 0 || !await IsPayTypeAllowed(payType))
                 return Json(new { success = false, message = "Please select valid Year, Month, Pay Type and Branch." });
 
             DateTime monthStart = new DateTime(year, month, 1);
@@ -361,7 +392,7 @@ ORDER BY p.code;";
         public async Task<IActionResult> CheckPayrollMonth(int year, int month, string branchCodes, int payType = 1)
         {
             if (!IsLoggedIn()) return Json(new { success = false, sessionExpired = true });
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !IsValidPayType(payType))
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !await IsPayTypeAllowed(payType))
                 return Json(new { success = false, message = "Select a valid year, month, Pay Type and at least one branch." });
 
             var connection = _context.Database.GetDbConnection();
@@ -431,7 +462,7 @@ ORDER BY p.code;";
         public async Task<IActionResult> RecalculatePayrollMonth(int year, int month, string branchCodes, int payType = 1)
         {
             if (!IsLoggedIn()) return Json(new { success = false, sessionExpired = true });
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !IsValidPayType(payType))
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var codes) || !await IsPayTypeAllowed(payType))
                 return Json(new { success = false, message = "Invalid year, month, Pay Type or branch selection." });
 
             var connection = _context.Database.GetDbConnection();
@@ -524,7 +555,7 @@ WHERE TRY_CONVERT(INT,t.[year])=@Year AND TRY_CONVERT(INT,t.[month])=@Month
             if (!IsLoggedIn())
                 return Json(new { success = false, sessionExpired = true, message = "Login session expired." });
 
-            if (!ValidPeriodAndBranches(year, month, branchCodes, out var selectedCodes) || !IsValidPayType(payType))
+            if (!ValidPeriodAndBranches(year, month, branchCodes, out var selectedCodes) || !await IsPayTypeAllowed(payType))
                 return Json(new { success = false, message = "Please select valid Year, Month, Pay Type and Branch." });
 
             string selectedBranches = string.Join(",", selectedCodes);

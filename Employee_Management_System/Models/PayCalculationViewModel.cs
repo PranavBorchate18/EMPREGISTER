@@ -19,6 +19,9 @@ namespace Employee_Management_System.Models
         // 4 = Arrears
         public int SelectedType { get; set; } = 1;
 
+        // dbo.daptsys.Show_Salary_Category: 0 = all pay types, 1 = Monthly Salary only.
+        public int ShowSalaryCategory { get; set; } = 0;
+
         public static readonly Dictionary<int, string> PayTypes = new()
         {
             { 1, "Monthly Salary" },
