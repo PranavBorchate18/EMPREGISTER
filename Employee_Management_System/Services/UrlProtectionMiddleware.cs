@@ -1,5 +1,4 @@
-﻿
-using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Linq;
@@ -111,6 +110,18 @@ namespace Employee_Management_System.Services
                 return;
             }
 
+            // AJAX (jQuery $.ajax / fetch with X-Requested-With) GET calls
+            // data return karatat, page nahi. Tyanna /p/ var redirect karu naye,
+            // kaaran redirect fail zala tar live var data dista nahi.
+            if (string.Equals(
+                    context.Request.Headers["X-Requested-With"].ToString(),
+                    "XMLHttpRequest",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                await _next(context);
+                return;
+            }
+
             // Redirect normal MVC GET / HEAD URLs to encrypted URLs.
             // POST requests are never redirected.
             if ((HttpMethods.IsGet(context.Request.Method) ||
@@ -141,7 +152,10 @@ namespace Employee_Management_System.Services
                             action,
                             query);
 
-                    context.Response.Redirect(protectedUrl);
+                    // PathBase: site IIS madhe /AppName khali asel tar
+                    // redirect /AppName/p/{token} asava lagto.
+                    context.Response.Redirect(
+                        context.Request.PathBase + protectedUrl);
                     return;
                 }
             }

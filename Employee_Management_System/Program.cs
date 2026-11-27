@@ -2,8 +2,22 @@ using Employee_Management_System.Data;
 using Employee_Management_System.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Localization;
+using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// ==========================================
+// FILE LOGGING  (live var asli error baghayla)
+// Logs\app-yyyyMMdd.log madhe Warning/Error lihile jatat.
+// ==========================================
+
+builder.Logging.AddProvider(
+    new FileLoggerProvider(
+        Path.Combine(builder.Environment.ContentRootPath, "Logs"),
+        LogLevel.Warning));
 
 // ==========================================
 // CONNECTION STRINGS
@@ -42,7 +56,36 @@ builder.Services.AddAuthorization();
 // DATA PROTECTION AND URL PROTECTION
 // ==========================================
 
-builder.Services.AddDataProtection();
+// Keys disk var save kele jatat. Tyamule IIS app pool recycle zalyavar
+// /p/{token} URLs, antiforgery token aani session cookie invalid hot nahit.
+// App pool identity la ya folder var Modify permission dyaa.
+var keysPath =
+    builder.Configuration["DataProtection:KeysPath"];
+
+if (string.IsNullOrWhiteSpace(keysPath))
+{
+    keysPath = Path.Combine(
+        builder.Environment.ContentRootPath,
+        "DataProtection-Keys");
+}
+
+Directory.CreateDirectory(keysPath);
+
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("EmployeeManagementSystem")
+    .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+
+// Proxy / IIS cha scheme aani host barobar vachnyasathi
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor |
+        ForwardedHeaders.XForwardedProto;
+
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 builder.Services.AddSingleton<UrlEncryptionService>();
 
@@ -181,6 +224,23 @@ using (var startupScope = app.Services.CreateScope())
 // ERROR HANDLING
 // ==========================================
 
+app.UseForwardedHeaders();
+
+// Server cha Windows culture kahihi aso, decimal/date parsing
+// localhost sarkhech vagave mhanun culture fixed kela aahe.
+var appCulture = new CultureInfo("en-IN");
+
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(appCulture),
+    SupportedCultures = new List<CultureInfo> { appCulture },
+    SupportedUICultures = new List<CultureInfo> { appCulture },
+    RequestCultureProviders = new List<IRequestCultureProvider>()
+});
+
+CultureInfo.DefaultThreadCurrentCulture = appCulture;
+CultureInfo.DefaultThreadCurrentUICulture = appCulture;
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -274,7 +334,7 @@ app.Use(async (context, next) =>
                 context.Request.Cookies.ContainsKey(
                     ".EmployeeManagement.Session"));
 
-        context.Response.Redirect("/Organisation/Index");
+        context.Response.Redirect(context.Request.PathBase + "/Organisation/Index");
         return;
     }
 
@@ -315,7 +375,7 @@ app.Use(async (context, next) =>
         }
         else
         {
-            context.Response.Redirect("/Organisation/Index");
+            context.Response.Redirect(context.Request.PathBase + "/Organisation/Index");
         }
 
         return;
@@ -386,7 +446,7 @@ app.Use(async (context, next) =>
         }
         else
         {
-            context.Response.Redirect("/Account/Login");
+            context.Response.Redirect(context.Request.PathBase + "/Account/Login");
         }
 
         return;

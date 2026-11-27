@@ -379,7 +379,7 @@
             <div class="login-body">
 
                 <form id="loginForm"
-                      action="/Account/Login"
+                      action="@Url.Content("~/Account/Login")"
                       method="post">
 
                     @Html.AntiForgeryToken()
@@ -790,7 +790,7 @@
         <!-- SEPARATE TAKEOVER FORM -->
 
         <form id="takeoverForm"
-              action="/Account/ConfirmTakeover"
+              action="@Url.Content("~/Account/ConfirmTakeover")"
               method="post"
               class="d-none">
 
@@ -1046,7 +1046,7 @@
                         }
 
                         const response = await fetch(
-                            "/Account/TransferTab",
+                            '@Url.Content("~/Account/TransferTab")',
                             {
                                 method: "POST",
 
@@ -1102,7 +1102,7 @@
                         // Show a clean Login page. Home is NOT opened here.
                         window.location.replace(
                             result.redirectUrl ||
-                            "/Account/Login?takeover=true"
+                            '@Url.Content("~/Account/Login?takeover=true")'
                         );
 
                     }
@@ -1186,7 +1186,7 @@
                             "Confirmation expired. Please login again."
                         );
 
-                        window.location.href = "/Account/Login";
+                        window.location.href = '@Url.Content("~/Account/Login")';
 
                         return;
                     }
