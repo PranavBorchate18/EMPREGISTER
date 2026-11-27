@@ -27,6 +27,10 @@ if (string.IsNullOrWhiteSpace(mainConnectionString))
         "DefaultConnection is missing in appsettings.json.");
 }
 
+// The application database name comes from DefaultConnection
+// (Database=...), so changing it in appsettings.json is enough.
+OrganisationDatabaseHelper.Initialize(mainConnectionString);
+
 // ==========================================
 // MVC AND AUTHORIZATION
 // ==========================================
@@ -114,9 +118,11 @@ builder.Services.AddSession(options =>
 
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.Cookie.SecurePolicy =
-        builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
+        // SameAsRequest: the session cookie also works when the published
+        // site is opened over plain http (e.g. http://192.168.0.x).
+        // With "Always" the browser drops the cookie on http and the app
+        // keeps redirecting to /Organisation/Index.
+        CookieSecurePolicy.SameAsRequest;
 });
 
 // ==========================================

@@ -11,16 +11,52 @@ namespace Employee_Management_System.Services
         // The ONE and only application database.
         // Every organisation uses this database. No new database is
         // ever created when an organisation is added.
-        public const string MasterDatabaseName = "PayData_Stm";
+        //
+        // The name is NOT hardcoded any more. It is read from the
+        // "Database=" part of ConnectionStrings:DefaultConnection in
+        // appsettings.json (see Initialize, called from Program.cs).
+        private static string? _applicationDatabaseName;
+
+        public static string MasterDatabaseName =>
+            _applicationDatabaseName ??
+            throw new InvalidOperationException(
+                "OrganisationDatabaseHelper.Initialize must be called at startup.");
 
         // Same value, with a clearer name for use in controllers.
-        public const string ApplicationDatabaseName = MasterDatabaseName;
+        public static string ApplicationDatabaseName => MasterDatabaseName;
+
+        // ==========================================
+        // INITIALIZE FROM appsettings.json
+        // ==========================================
+
+        public static void Initialize(string defaultConnectionString)
+        {
+            if (string.IsNullOrWhiteSpace(defaultConnectionString))
+            {
+                throw new InvalidOperationException(
+                    "DefaultConnection is not configured in appsettings.json.");
+            }
+
+            string databaseName =
+                new SqlConnectionStringBuilder(defaultConnectionString)
+                    .InitialCatalog
+                    .Trim();
+
+            if (!IsValidDatabaseName(databaseName))
+            {
+                throw new InvalidOperationException(
+                    "DefaultConnection must contain a valid Database= name " +
+                    "(letters, digits and underscore only).");
+            }
+
+            _applicationDatabaseName = databaseName;
+        }
 
         // ==========================================
         // RESOLVE DATABASE NAME
         // Whatever is stored in OrganisationMaster.DatabaseName
         // (old rows may still contain PayData_ORGxxxxxx), the
-        // application always works on PayData_Stm.
+        // application always works on the database named in DefaultConnection.
         // ==========================================
 
         public static string ResolveDatabaseName(string? storedDatabaseName)
